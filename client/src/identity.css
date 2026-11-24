@@ -195,6 +195,7 @@
   border: 1px solid var(--panel-border);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
   min-width: 150px;
+  max-width: min(72vw, 280px);
 }
 .emote-menu button {
   text-align: left;
@@ -205,6 +206,8 @@
   cursor: pointer;
   font-size: 13px;
   color: var(--text-1);
+  white-space: normal;
+  line-height: 1.35;
 }
 .emote-menu button:hover:not(:disabled) {
   background: rgba(23, 104, 77, 0.1);
@@ -245,8 +248,8 @@
 .room-option input { width:20px; height:20px; accent-color:#236b4e; }
 .room-option small { font-size:11px; font-weight:400; }
 .game-root > .emote-picker { position:absolute; right:16px; bottom:116px; z-index:22; }
-.room-emote-bubble { position:absolute; right:16px; bottom:174px; z-index:22; background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:7px; padding:7px 12px; }
-.room-emote-bubble .emote-bubble { position:static; transform:none; animation:none; box-shadow:none; border:0; padding:4px 0 0; }
+.room-emote-bubble { position:absolute; right:16px; bottom:174px; z-index:22; background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:7px; padding:7px 12px; max-width:min(70vw, 300px); }
+.room-emote-bubble .emote-bubble { position:static; transform:none; animation:none; box-shadow:none; border:0; padding:4px 0 0; white-space:normal; word-break:keep-all; }
 .player-plate-score.negative .score-digit { color:#a83e30; }
 @media (max-width:720px) { .profile-summary { grid-template-columns:1fr; } .game-root > .emote-picker { bottom:145px; } .room-emote-bubble { bottom:195px; } }
 

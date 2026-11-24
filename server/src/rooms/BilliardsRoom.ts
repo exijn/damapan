@@ -225,7 +225,7 @@ export class BilliardsRoom {
       }
       case 'emote': {
         if (!this.lobbyPlayers.some(p => p.sessionId === sessionId && p.connected)) return;
-        if (!['nice-shot','lucky','again','oof','gg','focus','close','wow'].includes(msg.emoteId)) return;
+        if (!['nice-shot','lucky','again','oof','gg','focus','close','wow','confident','dramatic','almost','remember','quick-turn'].includes(msg.emoteId)) return;
         const now = Date.now();
         if (now - (this.emoteTimes.get(sessionId) ?? 0) < 4000) return;
         this.emoteTimes.set(sessionId, now);
