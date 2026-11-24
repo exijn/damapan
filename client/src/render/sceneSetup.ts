@@ -221,7 +221,6 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   freeCamera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
 
   scene.activeCamera = topCamera;
-  topCamera.attachControl(canvas, true);
 
   return { babylonEngine, scene, ballMeshes, cueIndicator, tearMesh, topCamera, behindCamera, freeCamera };
 }

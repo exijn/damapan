@@ -89,7 +89,6 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
         topCamera.detachControl(); freeCamera.detachControl();
         if (cameraMode === 'top') {
           scene.activeCamera = topCamera;
-          topCamera.attachControl(canvas, true);
         } else if (cameraMode === 'behind') {
           scene.activeCamera = behindCamera;
         } else {
