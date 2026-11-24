@@ -49,7 +49,13 @@ async function main() {
   const snapshot = next(ws,'snapshot');
   ws.send(JSON.stringify({type:'setConfig',mode:'threecushion',capacity:2,targetScores:[3],finishCushionMins:[0]}));
   assert.equal((await snapshot).data.lobbyPlayers[0].accountId,signup.json.account.id);
-  ws.close();
+  const replacement = await connect(cookie);
+  const oldClosed = new Promise(resolve=>ws.once('close',resolve));
+  const resumed = next(replacement,'joined');
+  replacement.send(JSON.stringify({type:'resume',roomId:room.roomId,sessionId:room.sessionId}));
+  assert.equal((await resumed).sessionId,room.sessionId);
+  await oldClosed;
+  replacement.close();
   const oversized = await connect(cookie);
   const closed = new Promise(resolve=>oversized.once('close',resolve));
   oversized.send('x'.repeat(9000));
