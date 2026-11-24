@@ -25,6 +25,7 @@ export class RoomManager {
   }
 
   getRoom(roomId: string): BilliardsRoom | undefined {
+    if (typeof roomId !== 'string') return undefined;
     return this.rooms.get(roomId.toUpperCase());
   }
 

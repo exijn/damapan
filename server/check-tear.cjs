@@ -43,13 +43,17 @@ for (const count of [2,3,4]) {
  assert.equal(draws(),0);
  settle(room.engine);
  room.engine.turnIndex=0;
+ const scoreBeforeTear=room.engine.players[0].score;
  if(count>2) room.engine.players[2].score=3;
  room.handleMessage(ids[0],{type:'shoot',shotId:'invalid',input:{...dig,power:NaN}});
+ assert.equal(draws(),0);
+ room.handleMessage(ids[0],{type:'shoot',shotId:'out-of-range',input:{...dig,power:2}});
+ room.handleMessage(ids[0],{type:'shoot',input:dig});
  assert.equal(draws(),0);
  room.handleMessage(ids[0],{type:'shoot',shotId:'dig',input:dig});
  assert.equal(draws(),1);
  assert.equal(room.engine.players[0].forfeited,true);
- assert.equal(room.engine.players[0].score,0);
+ assert.equal(room.engine.players[0].score,scoreBeforeTear);
  assert.ok(room.engine.tear);
  room.handleMessage(ids[0],{type:'shoot',shotId:'dig',input:dig});
  assert.equal(draws(),1);

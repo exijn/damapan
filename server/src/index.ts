@@ -68,7 +68,7 @@ app.get('/api/records', (req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
 const roomManager = new RoomManager(match => accounts.saveMatch(match));
 
 function send(ws: WebSocket, msg: ServerMessage) {
@@ -89,8 +89,11 @@ wss.on('connection', (ws, req) => {
       send(ws, { type: 'error', message: 'invalid json' });
       return;
     }
+    if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') {send(ws, {type:'error', message:'invalid message'}); return;}
 
     if (msg.type === 'create') {
+      if (joinedRoomId) {send(ws, {type:'error', message:'이미 방에 참가 중입니다.'}); return;}
+      if (typeof msg.name !== 'string') {send(ws, {type:'error', message:'invalid name'}); return;}
       const room = roomManager.createRoom();
       joinedRoomId = room.roomId;
       room.join(sessionId, ws, msg.name, account);
@@ -99,6 +102,8 @@ wss.on('connection', (ws, req) => {
     }
 
     if (msg.type === 'join') {
+      if (joinedRoomId) {send(ws, {type:'error', message:'이미 방에 참가 중입니다.'}); return;}
+      if (typeof msg.roomId !== 'string' || typeof msg.name !== 'string') {send(ws, {type:'error', message:'invalid room'}); return;}
       const room = roomManager.getRoom(msg.roomId);
       if (!room) {
         send(ws, { type: 'error', message: '방을 찾을 수 없습니다.' });
@@ -108,6 +113,7 @@ wss.on('connection', (ws, req) => {
         send(ws, { type: 'error', message: '방이 가득 찼거나 이미 시작되었습니다.' });
         return;
       }
+      if (account && room.hasAccount(account.id)) {send(ws, {type:'error', message:'이미 이 계정으로 참가한 방입니다.'}); return;}
       joinedRoomId = room.roomId;
       room.join(sessionId, ws, msg.name, account);
       send(ws, { type: 'joined', roomId: room.roomId, sessionId });
@@ -115,6 +121,8 @@ wss.on('connection', (ws, req) => {
     }
 
     if (msg.type === 'resume') {
+      if (joinedRoomId) {send(ws, {type:'error', message:'이미 방에 참가 중입니다.'}); return;}
+      if (typeof msg.roomId !== 'string' || typeof msg.sessionId !== 'string') {send(ws, {type:'error', message:'invalid resume'}); return;}
       const room = roomManager.getRoom(msg.roomId);
       if (!room?.resume(msg.sessionId, ws, account)) { send(ws, {type:'error', message:'이전 방을 복구할 수 없습니다.'}); return; }
       joinedRoomId = room.roomId;

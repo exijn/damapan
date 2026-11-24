@@ -28,7 +28,6 @@ export class BilliardsRoom {
   private simTimer: ReturnType<typeof setInterval> | null = null;
   private rematchReady = new Set<string>();
   private processedShots = new Set<string>();
-  private shotSerial = 0;
   private matchId: string | null = null;
   private recordedMatchId: string | null = null;
   private emoteTimes = new Map<string, number>();
@@ -65,6 +64,10 @@ export class BilliardsRoom {
 
   canJoin(): boolean {
     return this.phase === 'lobby' && this.lobbyPlayers.length < this.capacity;
+  }
+
+  hasAccount(accountId: string): boolean {
+    return this.lobbyPlayers.some(player => player.accountId === accountId);
   }
 
   join(sessionId: string, ws: WebSocket, name: string, account: PublicAccount | null = null): void {
@@ -147,7 +150,9 @@ export class BilliardsRoom {
         if (sessionId !== shooterSessionId) return;
         if (!this.engine.canShoot()) return;
         if (!msg.input || ![msg.input.angleRad,msg.input.power,msg.input.spinTop,msg.input.spinSide,msg.input.elevation ?? 0].every(Number.isFinite)) return;
-        const id = msg.shotId ? `${sessionId}:${msg.shotId}` : `${sessionId}:legacy:${++this.shotSerial}`;
+        if (msg.input.power < .05 || msg.input.power > 1 || Math.abs(msg.input.spinTop) > 1 || Math.abs(msg.input.spinSide) > 1 || (msg.input.elevation ?? 0) < 0 || (msg.input.elevation ?? 0) > .35) return;
+        if (typeof msg.shotId !== 'string' || !msg.shotId || msg.shotId.length > 80) return;
+        const id = `${sessionId}:${msg.shotId}`;
         if (this.processedShots.has(id)) return;
         this.processedShots.add(id);
         const tear = BilliardsEngine.isDigShot(msg.input) && this.random() < .01;

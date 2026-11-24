@@ -39,6 +39,9 @@ async function main() {
   assert.equal((await request('/api/auth/me','PATCH',{nickname:'새 닉네임'},cookie)).json.account.nickname,'새 닉네임');
   assert.equal((await request('/api/records','GET',null,cookie)).json.overall.played,0);
   const ws = await connect(cookie);
+  const invalid = next(ws,'error');
+  ws.send('null');
+  assert.equal((await invalid).message,'invalid message');
   const joined = next(ws,'joined');
   ws.send(JSON.stringify({type:'create',name:'spoofed'}));
   const room = await joined;
