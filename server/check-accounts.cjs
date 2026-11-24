@@ -39,6 +39,10 @@ try {
   assert.equal(store.records(alice.id).overall.forfeits, 1);
   assert.equal(store.records(alice.id).opponents[bob.id].nickname,'바비');
   assert.equal(store.records(alice.id).opponents[bob.id].wins,0);
+  assert.equal(store.updateNickname(bob.id,'앨리스'),null,'nicknames remain unique');
+  assert.equal(store.updateNickname(bob.id,'새바비').id,bob.id);
+  assert.equal(store.login('새바비','long-secret-456').id,bob.id);
+  assert.equal(new AccountStore(path).records(alice.id).opponents[bob.id].nickname,'새바비');
   assert.equal(store.records(alice.id).recent[0].id, id);
   assert.equal(new AccountStore(path).records(bob.id).overall.played, 1);
   assert.equal(store.saveMatch(store.records(bob.id).recent[0]), false);
