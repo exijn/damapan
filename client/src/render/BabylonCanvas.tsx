@@ -93,7 +93,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
     const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    const clearKeys = () => controls.clear();
+    const clearKeys = () => { controls.clear(); pendingShot = null; };
     window.addEventListener('blur', clearKeys);
 
     const PHYSICS_SUBSTEP = 1 / 240;

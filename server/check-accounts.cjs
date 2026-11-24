@@ -72,7 +72,7 @@ try {
   const c = store.signup('carol_123', 'long-secret-789', '캐럴');
   const d = store.signup('david_123', 'long-secret-012', '데이비드');
   [alice,bob,c,d].forEach((account,i)=>four.join(`four-${i}`,socket(),account.nickname,account));
-  four.handleMessage('four-0',{type:'setConfig',mode:'fourball',capacity:4,targetScores:[5,5,5,5],finishCushionMins:[1,1,1,1]});
+  four.handleMessage('four-0',{type:'setConfig',mode:'fourball',capacity:4,targetScores:[5,5,5,5],finishCushionMins:[1,1,1,1],backPenalty:true});
   [0,1,2,3].forEach(i=>four.handleMessage(`four-${i}`,{type:'ready',ready:true}));
   four.engine.players[2].score=3;
   four.engine.forfeitPlayer(0,'cloth-tear');
@@ -87,6 +87,7 @@ try {
   four.flushRecords();
   assert.equal(recordAttempts,2);
   const savedFour=store.records(bob.id).recent[0];
+  assert.equal(savedFour.backPenalty,true);
   assert.equal(savedFour.participants.length,4);
   assert.equal(savedFour.participants[1].outcome,'win');
   assert.equal(savedFour.participants[2].score,3);

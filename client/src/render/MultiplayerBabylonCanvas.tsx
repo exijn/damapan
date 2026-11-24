@@ -76,7 +76,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    const clearKeys = () => controls.clear();
+    const clearKeys = () => { controls.clear(); pendingShot = null; };
     window.addEventListener('blur', clearKeys);
 
     babylonEngine.runRenderLoop(() => {
