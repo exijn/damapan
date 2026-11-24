@@ -1,3 +1,4 @@
+import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { BALL_RADIUS } from '../game/constants';
 import { BilliardsEngine } from '../game/engine';
@@ -31,10 +32,10 @@ interface Props {
   onRestartRequest: () => void;
 }
 
-const AIM_SPEED = 1.4; // rad/s coarse
-const AIM_SPEED_FINE = 0.28; // rad/s fine
-const POWER_SPEED = 0.9; // units/s
-const SPIN_SPEED = 1.1; // units/s
+const AIM_SPEED = 0.45; // rad/s coarse
+const AIM_SPEED_FINE = 0.035; // rad/s fine
+const POWER_SPEED = 0.22; // units/s
+const SPIN_SPEED = 0.3; // units/s
 
 export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -88,6 +89,8 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    const clearKeys = () => keys.clear();
+    window.addEventListener('blur', clearKeys);
 
     const PHYSICS_SUBSTEP = 1 / 240;
     let physicsAccumulator = 0;
@@ -120,7 +123,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
       // sync meshes
       for (const ball of engine.balls) {
         const mesh = ballMeshes.get(ball.id);
-        if (mesh) mesh.position.set(ball.pos.x, BALL_RADIUS, ball.pos.y);
+        if (mesh) { mesh.position.set(ball.pos.x, BALL_RADIUS, ball.pos.y); mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
 
       const currentPlayer = engine.getCurrentPlayer();
@@ -175,6 +178,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeys);
       window.removeEventListener('resize', onResize);
       babylonEngine.dispose();
     };

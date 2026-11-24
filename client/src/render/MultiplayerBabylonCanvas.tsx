@@ -1,3 +1,4 @@
+import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { BALL_RADIUS } from '../game/constants';
 import type { ShotInput } from '../game/types';
@@ -13,10 +14,10 @@ interface Props {
   onRestartRequest: () => void;
 }
 
-const AIM_SPEED = 1.4;
-const AIM_SPEED_FINE = 0.28;
-const POWER_SPEED = 0.9;
-const SPIN_SPEED = 1.1;
+const AIM_SPEED = 0.45;
+const AIM_SPEED_FINE = 0.035;
+const POWER_SPEED = 0.22;
+const SPIN_SPEED = 0.3;
 
 export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHudUpdate, onRestartRequest }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -74,6 +75,8 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    const clearKeys = () => keys.clear();
+    window.addEventListener('blur', clearKeys);
 
     babylonEngine.runRenderLoop(() => {
       const dt = babylonEngine.getDeltaTime() / 1000;
@@ -94,7 +97,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
 
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
-        if (mesh) mesh.position.set(ball.x, BALL_RADIUS, ball.y);
+        if (mesh) { mesh.position.set(ball.x, BALL_RADIUS, ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
 
       const myCueBallId = snap.players.find((p) => p.sessionId === mySessionId)?.cueBallId;
@@ -147,6 +150,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeys);
       window.removeEventListener('resize', onResize);
       babylonEngine.dispose();
     };

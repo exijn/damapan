@@ -56,3 +56,8 @@ body { background: #eeeede; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+body { background: #e3e3d7; }
+.panel { border-radius: 10px; box-shadow: 0 10px 28px #243d3010; }
+.start-btn, .invite-btn, .setup-choices, .player-plate, .hud-dock, .hud-banner { border-radius: 8px; }
+.setup-section input[type='number'], .setup-section input[type='text'] { border-radius: 6px; }

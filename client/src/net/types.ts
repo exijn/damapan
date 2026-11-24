@@ -30,5 +30,5 @@ export interface RoomSnapshot {
     reachedTarget: boolean;
     cueBallId: string;
   }[];
-  balls: { id: string; x: number; y: number }[];
+  balls: { id: string; x: number; y: number; orientation?: [number, number, number, number] }[];
 }

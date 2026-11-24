@@ -31,7 +31,7 @@ export interface RoomSnapshot {
     reachedTarget: boolean;
     cueBallId: string;
   }[];
-  balls: { id: string; x: number; y: number }[];
+  balls: { id: string; x: number; y: number; orientation?: [number, number, number, number] }[];
 }
 
 export function buildSnapshot(
@@ -67,6 +67,6 @@ export function buildSnapshot(
             cueBallId: p.cueBallId,
           }))
         : [],
-    balls: engine ? engine.balls.map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y })) : [],
+    balls: engine ? engine.balls.map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y, orientation: b.orientation })) : [],
   };
 }

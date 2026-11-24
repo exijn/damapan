@@ -7,7 +7,8 @@ function serverUrl(): string {
   const envUrl = (import.meta.env as Record<string, string | undefined>).VITE_SERVER_URL;
   if (envUrl) return envUrl;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.hostname}:2567/ws`;
+  const host = import.meta.env.DEV ? `${location.hostname}:2567` : location.host;
+  return `${proto}://${host}/ws`;
 }
 
 export function useRoom() {

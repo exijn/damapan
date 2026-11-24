@@ -30,6 +30,7 @@ export interface Ball {
   vel: Vec2;
   spin: Spin;
   radius: number;
+  orientation: [number, number, number, number];
 }
 
 export type PhysicsEvent =
@@ -37,7 +38,7 @@ export type PhysicsEvent =
   | { type: 'cushion'; ball: string; rail: 'left' | 'right' | 'top' | 'bottom'; t: number };
 
 export function createBall(id: string, pos: Vec2): Ball {
-  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius: BALL_RADIUS };
+  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius: BALL_RADIUS, orientation: [0, 0, 0, 1] };
 }
 
 export function isMoving(balls: Ball[]): boolean {
@@ -55,6 +56,20 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
       continue;
     }
 
+    // Derived angular velocity: rolling v/r plus the existing normalized spin model.
+    // This orientation is observational and never feeds back into collision/scoring.
+    const wx = ball.vel.y / ball.radius * (1 + ball.spin.top);
+    const wy = ball.spin.side * speed / ball.radius;
+    const wz = -ball.vel.x / ball.radius * (1 + ball.spin.top);
+    const magnitude = Math.hypot(wx, wy, wz);
+    if (magnitude > 0) {
+      const half = magnitude * dt / 2, k = Math.sin(half) / magnitude;
+      const a = wx*k, b = wy*k, c = wz*k, d = Math.cos(half);
+      const [x,y,z,w] = ball.orientation;
+      const q: [number,number,number,number] = [d*x+a*w+b*z-c*y, d*y-a*z+b*w+c*x, d*z+a*y-b*x+c*w, d*w-a*x-b*y-c*z];
+      const norm = Math.hypot(...q);
+      ball.orientation = q.map(v => v/norm) as typeof q;
+    }
     const dir = normalize(ball.vel);
 
     // rolling friction, modulated by residual top/back spin (follow extends roll, draw shortens it)
@@ -157,5 +172,6 @@ export function cloneBalls(balls: Ball[]): Ball[] {
     vel: { ...b.vel },
     spin: { ...b.spin },
     radius: b.radius,
+    orientation: [...b.orientation],
   }));
 }
