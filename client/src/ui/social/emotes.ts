@@ -1,16 +1,12 @@
 /** Predefined, friendly, mildly teasing one-liners. No insults, nothing targeted at a player's skill. */
 export const QUICK_EMOTES = [
-  { id: 'nice-shot', label: '나이스 샷!' },
-  { id: 'lucky', label: '운이 좋았어요 ㅎㅎ' },
-  { id: 'again', label: '한 번 더 갑니다' },
-  { id: 'oof', label: '아깝다!' },
-  { id: 'gg', label: '즐거운 경기였어요' },
-  { id: 'focus', label: '집중 중...' },
-  { id: 'confident', label: '괜찮아요, 다음 공은 제가 더 긴장할게요.' },
-  { id: 'dramatic', label: '방금 샷은 당구대도 예상 못 한 전개네요.' },
-  { id: 'almost', label: '아... 거의 들어갈 뻔했는데요. 진짜 거의!' },
-  { id: 'remember', label: '좋아요, 점수판에 기억해둘게요.' },
-  { id: 'quick-turn', label: '덕분에 제 차례가 빨리 왔네요 🙂' },
+  { id: 'good-shot', label: '오~ 굿샷~~' },
+  { id: 'fluke', label: '뽀록 같은데...' },
+  { id: 'no-way', label: 'ㅋㅋㅋ 되겠냐?' },
+  { id: 'eventually', label: '30번 더 왔다 갔다 하면 들어갈 듯' },
+  { id: 'hard-game', label: '당구가... 어렵나..?' },
+  { id: 'respect', label: '이건 인정.' },
+  { id: 'first-time', label: '당구 처음임?' },
 ] as const;
 
 export type QuickEmoteId = (typeof QUICK_EMOTES)[number]['id'];
