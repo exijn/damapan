@@ -37,6 +37,13 @@ let reversed=false;
 for(let i=0;i<100;i++) { stepPhysics([draw],1/240,i/240,[]); if(draw.vel.x<0) {reversed=true;break;} }
 assert.ok(reversed,'backspin survives the momentary zero forward speed');
 console.log('PASS: backspin can reverse through zero forward speed');
+const yaw=createBall('white',{x:0,y:0});yaw.angular.y=10;
+assert.equal(isMoving([yaw]),true);
+for(let i=0;i<2000 && isMoving([yaw]);i++)stepPhysics([yaw],1/240,i/240,[]);
+assert.equal(isMoving([yaw]),false);
+assert.notDeepEqual(yaw.orientation,[0,0,0,1]);
+assert.equal(Math.hypot(yaw.vel.x,yaw.vel.y),0);
+console.log('PASS: surface markings follow residual vertical spin until it decays');
 const guarded = new BilliardsEngine('threecushion', {name:'solo',targetScore:50,finishCushionMin:0});
 for(let i=0;i<20000 && guarded.moving;i++) guarded.step(1/240);
 assert.equal(guarded.shoot({angleRad:0,power:.5,spinTop:NaN,spinSide:0}),false);

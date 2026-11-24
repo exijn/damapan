@@ -36,7 +36,7 @@ export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecush
 }
 
 export function isMoving(balls: Ball[]): boolean {
-  return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS);
+  return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS || Math.abs(b.angular.y) >= 0.01);
 }
 
 /** Advance the whole table by one fixed timestep. Appends any collision events to `events`. */
