@@ -30,6 +30,10 @@ function limitAuth(req: express.Request, res: express.Response, next: express.Ne
   const current = !entry || entry.until < now ? {count:0, until:now + 60_000} : entry;
   current.count++;
   authAttempts.set(key, current);
+  if (authAttempts.size > 4096) {
+    for (const [ip, attempt] of authAttempts) if (attempt.until < now) authAttempts.delete(ip);
+    if (authAttempts.size > 4096) authAttempts.delete(authAttempts.keys().next().value!);
+  }
   if (current.count > 12) {res.status(429).json({error:'잠시 후 다시 시도해 주세요.'}); return;}
   next();
 }

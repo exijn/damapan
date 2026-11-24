@@ -39,7 +39,7 @@ export class AccountStore {
     if (typeof password !== 'string' || password.length < 10 || password.length > 128) throw new Error('비밀번호는 10~128자여야 합니다.');
     if (this.data.accounts.some(a => a.username.toLowerCase() === username.toLowerCase())) throw new Error('이미 사용 중인 아이디입니다.');
     const display = typeof nickname === 'string' && nickname.trim() ? nickname.trim() : username;
-    if (display.length > 16) throw new Error('닉네임은 16자 이하여야 합니다.');
+    if (display.length > 16 || /[\u0000-\u001f\u007f]/.test(display)) throw new Error('닉네임은 제어 문자 없이 16자 이하여야 합니다.');
     const salt = randomBytes(16).toString('hex');
     const account: Account = {id: randomUUID(), username, nickname: display, avatarId: AVATARS[this.data.accounts.length % AVATARS.length], passwordSalt: salt, passwordHash: scryptSync(password, salt, 64).toString('hex')};
     this.data.accounts.push(account);
@@ -57,7 +57,7 @@ export class AccountStore {
   }
 
   updateNickname(accountId: string, nickname: unknown): PublicAccount | null {
-    if (typeof nickname !== 'string' || !nickname.trim() || nickname.trim().length > 16) return null;
+    if (typeof nickname !== 'string' || !nickname.trim() || nickname.trim().length > 16 || /[\u0000-\u001f\u007f]/.test(nickname)) return null;
     const account = this.data.accounts.find(a => a.id === accountId);
     if (!account) return null;
     account.nickname = nickname.trim();
@@ -67,6 +67,7 @@ export class AccountStore {
 
   createSession(accountId: string): string {
     const token = randomBytes(32).toString('base64url');
+    for (const [key, session] of Object.entries(this.data.sessions)) if (session.expiresAt <= Date.now()) delete this.data.sessions[key];
     this.data.sessions[hashToken(token)] = {accountId, expiresAt: Date.now() + 30 * 24 * 60 * 60_000};
     this.save();
     return token;
