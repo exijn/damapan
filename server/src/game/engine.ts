@@ -1,6 +1,6 @@
 import { createFourBallBreak, generateBreakPositions } from './breakSetup';
-import { JUMP_LAUNCH_SPEED, MAX_SHOT_SPEED } from './constants';
-import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
+import { JUMP_LAUNCH_SPEED, MAX_SHOT_SPEED, MAX_SHOT_SIM_SECONDS } from './constants';
+import { createBall, forceSettle, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
 import { TABLE_SPECS } from './tableSpec';
 import { evaluateFourBallShot, evaluateThreeCushionShot } from './rules';
 import type { GameMode, MatchResult, PlayerConfig, PlayerRuntime, PracticeResult, ShotInput, ShotOutcome } from './types';
@@ -167,6 +167,7 @@ export class BilliardsEngine {
     if (!this.moving || this.tear) return false;
     stepPhysics(this.balls, dt, this.elapsed, this.events, TABLE_SPECS[this.mode]);
     this.elapsed += dt;
+    if (this.elapsed > MAX_SHOT_SIM_SECONDS) forceSettle(this.balls);
     if (!isMoving(this.balls)) {
       this.moving = false;
       if (this.opening) { this.opening = false; this.events = []; return true; }

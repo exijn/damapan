@@ -1,10 +1,14 @@
 import {
   AIRBORNE_CLEARANCE,
+  ANGULAR_STOP_SPEED,
   BALL_RESTITUTION,
-  CUSHION_RESTITUTION,
-  CUSHION_FRICTION,
+  cushionFriction,
+  cushionRestitution,
   GRAVITY,
-  ROLLING_FRICTION,
+  ROLLING_FRICTION_MU,
+  SLIP_SPEED_THRESHOLD,
+  SPINNING_FRICTION_MU,
+  slidingFriction,
   STOP_SPEED_EPS,
 } from './constants';
 import { ballBounds, TABLE_SPECS, type TableSpec } from './tableSpec';
@@ -40,7 +44,7 @@ export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecush
 }
 
 export function isMoving(balls: Ball[]): boolean {
-  return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS || Math.abs(b.angular.y) >= 0.01 || b.height > 0 || b.heightVel !== 0);
+  return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS || Math.abs(b.angular.y) >= ANGULAR_STOP_SPEED || b.height > 0 || b.heightVel !== 0);
 }
 
 function integrateOrientation(ball: Ball, dt: number): void {
@@ -56,13 +60,19 @@ function integrateOrientation(ball: Ball, dt: number): void {
 }
 
 function cushionContact(ball: Ball, axis: 'x' | 'y', sign: -1 | 1): void {
+  const tangent = axis === 'x' ? 'y' : 'x';
   const normalSpeed = Math.abs(ball.vel[axis]);
-  ball.vel[axis] = -ball.vel[axis] * CUSHION_RESTITUTION;
+  const tangentialSpeed = Math.abs(ball.vel[tangent]);
+  // Han (2005): both the rail's restitution and its friction depend on the
+  // impact, not fixed constants — a soft square hit behaves differently from
+  // a fast glancing one.
+  const e = cushionRestitution(normalSpeed);
+  const mu = cushionFriction(Math.atan2(tangentialSpeed, Math.max(1e-9, normalSpeed)));
+  ball.vel[axis] = -ball.vel[axis] * e;
   // Friction at the cushion nose opposes contact slip. A grazing touch cannot
   // transfer more tangential momentum than its normal impulse allows.
-  const tangent = axis === 'x' ? 'y' : 'x';
   const slip = ball.vel[tangent] + (axis === 'x' ? -sign : sign) * ball.angular.y * ball.radius;
-  const cap = CUSHION_FRICTION * (1 + CUSHION_RESTITUTION) * normalSpeed;
+  const cap = mu * (1 + e) * normalSpeed;
   const impulse = Math.max(-cap, Math.min(cap, -slip / 3.5));
   ball.vel[tangent] += impulse;
   ball.angular.y += (axis === 'x' ? -sign : sign) * 2.5 * impulse / ball.radius;
@@ -86,9 +96,15 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
     const slip = {x: ball.vel.x - ball.angular.z*r, y: ball.vel.y + ball.angular.x*r};
     const slipSpeed = length(slip);
     const speed = length(ball.vel);
-    if (slipSpeed > 0.025) {
+    if (slipSpeed > SLIP_SPEED_THRESHOLD) {
       ball.state = 'sliding';
-      const decel = Math.min(slipSpeed / (3.5*dt), 1.8);
+      // Coulomb friction at the cloth contact point: a deceleration (mu * g)
+      // opposing the slip direction, mu blending from its low- to high-speed
+      // value as the slip gets faster. Capped so a single discrete step can
+      // never overshoot past zero slip and back out the other side — slip
+      // relaxes at 3.5x the applied deceleration (1x direct + 2.5x from the
+      // matching change in spin), so that's the most a step can safely undo.
+      const decel = Math.min(slidingFriction(slipSpeed) * GRAVITY, slipSpeed / (3.5 * dt));
       const fx = -slip.x / slipSpeed * decel;
       const fy = -slip.y / slipSpeed * decel;
       ball.vel.x += fx*dt; ball.vel.y += fy*dt;
@@ -96,7 +112,8 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
       ball.angular.z -= 2.5*fx/r*dt;
     } else if (speed > STOP_SPEED_EPS) {
       ball.state = 'rolling';
-      const next = Math.max(0, speed - ROLLING_FRICTION*dt);
+      const decel = ROLLING_FRICTION_MU * GRAVITY;
+      const next = Math.max(0, speed - decel*dt);
       ball.vel = scale(ball.vel, next / speed);
       ball.angular.x = -ball.vel.y/r;
       ball.angular.z = ball.vel.x/r;
@@ -105,8 +122,12 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
       ball.vel = {x:0,y:0};
       ball.angular.x = 0; ball.angular.z = 0;
     }
-    ball.angular.y *= Math.exp(-3*dt);
-    if (Math.abs(ball.angular.y) < 0.01) ball.angular.y = 0;
+    // Spinning friction (Coulomb torque about the vertical axis) decays side
+    // spin at a constant rate rather than an arbitrary exponential.
+    const spinDecel = (5 * SPINNING_FRICTION_MU * GRAVITY) / (2 * r) * dt;
+    if (ball.angular.y > 0) ball.angular.y = Math.max(0, ball.angular.y - spinDecel);
+    else if (ball.angular.y < 0) ball.angular.y = Math.min(0, ball.angular.y + spinDecel);
+    if (Math.abs(ball.angular.y) < ANGULAR_STOP_SPEED) ball.angular.y = 0;
     integrateOrientation(ball, dt);
     ball.pos = add(ball.pos, scale(ball.vel, dt));
   }
@@ -167,6 +188,19 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
         }
       }
     }
+  }
+}
+
+/** Authoritative last resort: stop every ball in place. Used only once a
+ * shot's simulation time has exceeded its safety cap — never to fabricate a
+ * score, only to guarantee a shot always ends. */
+export function forceSettle(balls: Ball[]): void {
+  for (const ball of balls) {
+    ball.vel = { x: 0, y: 0 };
+    ball.angular = { x: 0, y: 0, z: 0 };
+    ball.height = 0;
+    ball.heightVel = 0;
+    ball.state = 'stationary';
   }
 }
 

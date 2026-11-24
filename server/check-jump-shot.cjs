@@ -15,7 +15,7 @@ const settle = (engine) => { for (let i = 0; i < 20000 && engine.moving; i++) en
   const cue = engine.balls[0];
   assert.ok(cue.heightVel > 0, 'masse shot gives the cue ball upward velocity');
   let sawAirborne = false, peak = 0;
-  for (let i = 0; i < 2000 && engine.moving; i++) {
+  for (let i = 0; i < 3200 && engine.moving; i++) {
     engine.step(1 / 240);
     if (cue.height > 0) { sawAirborne = true; peak = Math.max(peak, cue.height); }
   }

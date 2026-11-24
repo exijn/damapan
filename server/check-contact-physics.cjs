@@ -1,7 +1,7 @@
 ﻿const assert = require('node:assert/strict');
 const {createBall,stepPhysics} = require('./dist/game/physics');
 const {TABLE_SPECS} = require('./dist/game/tableSpec');
-const {CUSHION_FRICTION,CUSHION_RESTITUTION} = require('./dist/game/constants');
+const {cushionFriction,cushionRestitution} = require('./dist/game/constants');
 const dt = 1/240;
 const spec = TABLE_SPECS.threecushion;
 
@@ -33,7 +33,8 @@ for(const [name,normal,tangential,spin] of [['shallow',.08,.4,70],['strong',2,.4
   stepPhysics([ball],dt,0,events,spec);
   assert.ok(events.some(event=>event.type==='cushion'));
   const changed=ball.vel.y-before.y;
-  const cap=CUSHION_FRICTION*(1+CUSHION_RESTITUTION)*normal + .01;
+  const e=cushionRestitution(normal), mu=cushionFriction(Math.atan2(Math.abs(tangential),Math.max(1e-9,normal)));
+  const cap=mu*(1+e)*normal + .01;
   assert.ok(Math.abs(changed)<=cap,`${name}: tangential impulse bounded by normal contact`);
   assert.ok(Math.sign(ball.vel.x)===-1,`${name}: normal rebound`);
   console.log(name+' cushion',JSON.stringify({before,after:ball.vel,spinBefore:spin,spinAfter:ball.angular.y}));
