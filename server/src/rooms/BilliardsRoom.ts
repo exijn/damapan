@@ -39,7 +39,7 @@ export class BilliardsRoom {
   onEmpty: (() => void) | null = null;
   onMatchFinished: ((match: StoredMatch) => void) | null = null;
 
-  constructor(roomId: string, random: () => number = Math.random) {
+  constructor(roomId: string, random: () => number = Math.random, private disconnectGraceMs = 15000) {
     this.roomId = roomId;
     this.random = random;
   }
@@ -112,12 +112,21 @@ export class BilliardsRoom {
     } else if (this.phase === 'playing') {
       const timer = setTimeout(() => {
         if (this.lobbyPlayers.find(player => player.sessionId === sessionId)?.connected) return;
+        if (this.phase !== 'playing' || !this.engine) return;
+        const activeConnected = this.sessionIds?.some((id, i) => !this.engine!.players[i].forfeited && this.lobbyPlayers.find(player => player.sessionId === id)?.connected);
+        if (!activeConnected) {
+          this.stopSimLoop(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
+          this.lobbyPlayers = []; this.hostSessionId = null; this.rematchReady.clear(); this.processedShots.clear();
+          for (const pending of this.disconnectTimers.values()) clearTimeout(pending);
+          this.disconnectTimers.clear();
+          return; // An abandoned match has no winner and no account record.
+        }
         const index = this.sessionIds?.indexOf(sessionId) ?? -1;
         if (this.engine && index >= 0) this.engine.forfeitPlayer(index, 'quit');
         if (!this.engine?.moving) this.stopSimLoop();
         this.finalizeResult();
         this.broadcastSnapshot();
-      }, 15000);
+      }, this.disconnectGraceMs);
       timer.unref();
       this.disconnectTimers.set(sessionId, timer);
     }
