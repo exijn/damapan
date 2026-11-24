@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useEffect, useState } from 'react';
 import type { GameMode } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
@@ -25,6 +26,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
     return (
       <div className="screen-center">
         <div className="panel">
+          <Brand />
           <div className="panel-kicker">온라인 대전</div>
           <h1>1대1 대전 참가</h1>
           <div className="panel-rule" />
@@ -84,6 +86,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
     return (
       <div className="screen-center">
         <div className="panel">
+          <Brand />
           <div className="panel-kicker">대기실</div>
           <h1>초대를 기다리는 중</h1>
           <div className="panel-rule" />

@@ -1,5 +1,7 @@
+import { Brand } from './ui/Brand';
 import { useRef, useState } from 'react';
 import './App.css';
+import './bright.css';
 import { BilliardsEngine } from './game/engine';
 import type { GameMode, PlayerConfig } from './game/types';
 import { useRoom } from './net/useRoom';
@@ -37,7 +39,7 @@ export default function App() {
       <div className="screen-center">
         <div className="panel home-panel">
           <div className="panel-kicker">DAMAPAN BILLIARDS</div>
-          <h1>다마판</h1>
+          <h1><Brand /></h1>
           <p className="home-intro">연습으로 감을 잡고, 친구와 한 판.</p>
           <div className="panel-rule" />
           <button className="menu-choice" onClick={() => setTopMode('local')}>

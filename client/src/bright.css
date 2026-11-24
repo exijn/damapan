@@ -1,0 +1,58 @@
+/* Ivory walls, green felt, and clear scoreboards: shared across the existing flows. */
+:root {
+  color-scheme: light;
+  --text-1: #203c32; --text-2: #496057; --text-3: #5b6c63;
+  --gold: #17684d; --gold-strong: #15573f; --gold-dim: #648e7a;
+  --success: #176440; --danger: #a33227; --warn: #865113;
+  --panel-bg: #fffef9; --panel-border: #c9d3c8; --panel-shadow: none;
+}
+body { background: #eeeede; }
+.screen-center { padding: 32px 20px; }
+.panel { border-radius: 4px; border-top: 5px solid #17684d; max-width: 560px; }
+.panel h1 { letter-spacing: -.04em; }
+.panel-rule { background: #b6c6b7; height: 1px; width: 100%; }
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; font-weight: 800; font-size: 22px; }
+.brand img { width: 40px; height: 40px; }
+.home-panel .brand { font-size: 42px; }
+.home-panel .brand img { width: 56px; height: 56px; }
+.home-panel .menu-choice { background: transparent; border: 0; border-top: 1px solid #c9d3c8; border-radius: 0; padding: 24px 0; margin: 0; }
+.home-panel .menu-choice:hover { background: #edf3ea; }
+.menu-choice-title::after { content: ' →'; float: right; color: #17684d; }
+.setup-choices { background: #e7ede3; border-color: #c9d3c8; border-radius: 4px; display: flex; }
+.setup-choices button { flex: 1; border-radius: 3px; }
+.setup-choices button.active, .start-btn { background: #17684d; color: #fffef9; box-shadow: none; }
+.start-btn, .invite-btn { border-radius: 4px; min-height: 46px; }
+.start-btn.secondary { border-color: #718b7e; }
+.start-btn:disabled { background: #dce2d7; color: #526458; }
+.setup-section input[type='number'], .setup-section input[type='text'] { background: #fff; border: 1px solid #8c9f91; border-radius: 3px; min-height: 46px; }
+.setup-note { border-color: #d4dbd0; }
+.room-code-plate { background: #edf3e9; border-radius: 3px; }
+.player-row { background: transparent; border: 0; border-bottom: 1px solid #d4dbd0; border-radius: 0; padding: 14px 0; flex-wrap: wrap; }
+.player-row.ready .dot { box-shadow: none; }
+.config-divider::after { background: #c9d3c8; }
+.back-btn-inline { min-height: 44px; }
+.game-root { background: #e4e8da; }
+.player-plate, .hud-dock, .hud-banner, .hud-mode-pill, .hud-outcome, .hud-camera-pill { background: #fffef9; border: 1px solid #b8c8b9; border-radius: 4px; backdrop-filter: none; box-shadow: none; }
+.player-plate.active { background: #e4f0df; border: 2px solid #17684d; box-shadow: none; }
+.hud-cushion-counter { background: #edf3e9; border-color: #648e7a; }
+.hud-banner-win { background: #17684d; color: white; }
+.hud-power .bar { background: #d3dfd1; }
+.hud-power .bar-fill { background: #17684d; }
+.hud-help { border-color: #c9d3c8; }
+.back-btn { background: #fffef9; border-color: #8c9f91; min-height: 44px; }
+.invite-btn { border-color: #8c9f91; }
+:focus-visible { outline: 3px solid #b45023; outline-offset: 3px; }
+@media (max-width: 720px) {
+  .screen-center { padding: 16px 12px; }
+  .panel { padding: 24px 18px; }
+  .setup-grid-2 { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hud-dock { margin-bottom: 58px; }
+  .game-root { padding-bottom: 132px; }
+  .hud-field-label { margin-right: 4px; }
+  .hud-power .bar { width: 64px; }
+  .hud-dock-row { flex-wrap: wrap; }
+  .player-plate-remaining, .player-plate-finish { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

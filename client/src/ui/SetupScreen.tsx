@@ -1,3 +1,4 @@
+import { Brand } from './Brand';
 import { useState } from 'react';
 import type { GameMode, PlayerConfig } from '../game/types';
 
@@ -19,6 +20,7 @@ export function SetupScreen({ onStart }: { onStart: (mode: GameMode, p0: PlayerC
   return (
     <div className="screen-center">
       <div className="panel">
+        <Brand />
         <div className="panel-kicker">로컬 연습</div>
         <h1>경기 설정</h1>
         <div className="panel-rule" />

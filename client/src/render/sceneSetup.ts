@@ -47,7 +47,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): T
   const babylonEngine = new Engine(canvas, true, { stencil: true });
   const scene = new Scene(babylonEngine);
 
-  const roomColor = new Color3(0.035, 0.03, 0.028);
+  const roomColor = new Color3(0.78, 0.82, 0.73);
   scene.clearColor.set(roomColor.r, roomColor.g, roomColor.b, 1);
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = roomColor;
@@ -56,7 +56,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): T
 
   // soft overall fill so nothing is pitch black, then a warm lamp focused on the table
   const fill = new HemisphericLight('fill', new Vector3(0.15, 1, 0.1), scene);
-  fill.intensity = 0.42;
+  fill.intensity = 0.65;
   fill.diffuse = new Color3(0.75, 0.78, 0.9);
   fill.groundColor = new Color3(0.05, 0.04, 0.05);
 
@@ -67,7 +67,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): T
 
   // large dim floor so the room never reads as an empty void, even from low cue-view angles
   const floorMat = new StandardMaterial('floor', scene);
-  floorMat.diffuseColor = new Color3(0.09, 0.075, 0.062);
+  floorMat.diffuseColor = new Color3(0.65, 0.62, 0.51);
   floorMat.specularColor = new Color3(0.03, 0.03, 0.03);
   const floor = MeshBuilder.CreateGround('floor', { width: 14, height: 14 }, scene);
   floor.position.y = -0.03;
