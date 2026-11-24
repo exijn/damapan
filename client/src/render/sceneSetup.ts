@@ -265,11 +265,19 @@ export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: str
 
 export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0): void {
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  const centreDistance = radius + CUE_INDICATOR_LENGTH * Math.cos(elevation) / 2 + .006 + stroke;
+  // The HUD tip travels 38% of its diameter, i.e. 76% of the ball radius.
+  // Clamp diagonal selections to the face of the ball, then meet the sphere
+  // at its real depth instead of keeping the tip a full radius behind it.
+  const rawTop = top * radius * .76, rawSide = side * radius * .76;
+  const radial = Math.hypot(rawTop, rawSide);
+  const fit = radial > radius * .82 ? radius * .82 / radial : 1;
+  const tipTop = rawTop * fit, tipSide = rawSide * fit;
+  const contactDepth = Math.sqrt(radius * radius - tipTop * tipTop - tipSide * tipSide);
+  const centreDistance = contactDepth + CUE_INDICATOR_LENGTH * Math.cos(elevation) / 2 + .006 + stroke;
   cue.position.set(
-    x - dx * centreDistance - dz * side * radius * .35,
-    radius + top * radius * .35 + CUE_INDICATOR_LENGTH * Math.sin(elevation) / 2,
-    z - dz * centreDistance + dx * side * radius * .35,
+    x - dx * centreDistance - dz * tipSide,
+    radius + tipTop + CUE_INDICATOR_LENGTH * Math.sin(elevation) / 2,
+    z - dz * centreDistance + dx * tipSide,
   );
   cue.rotation.y = -angle;
   cue.rotation.z = Math.PI / 2 - elevation;
