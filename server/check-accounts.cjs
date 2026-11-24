@@ -15,6 +15,14 @@ try {
   assert.notEqual(alice.avatarId, bob.avatarId);
   assert.equal(store.login('alice_123', 'wrong-secret'), null);
   assert.equal(store.login('ALICE_123', 'long-secret-123').id, alice.id);
+  const authSave=store.save.bind(store);
+  store.save=()=>{throw Error('simulated disk error');};
+  assert.throws(()=>store.signup('retry_123','long-secret-123','retry-name'),/simulated disk error/);
+  assert.throws(()=>store.updateNickname(alice.id,'retry-name'),/simulated disk error/);
+  assert.equal(store.login('alice_123','long-secret-123').nickname,alice.nickname);
+  assert.throws(()=>store.createSession(alice.id),/simulated disk error/);
+  store.save=authSave;
+  assert.equal(store.signup('retry_123','long-secret-123','retry-name').nickname,'retry-name');
   const token = store.createSession(alice.id);
   assert.equal(new AccountStore(path).accountForToken(token).id, alice.id);
 

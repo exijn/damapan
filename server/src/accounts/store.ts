@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { EndReason, GameMode } from '../game/types';
 
@@ -30,8 +30,13 @@ export class AccountStore {
   private save(): void {
     mkdirSync(dirname(this.file), {recursive: true, mode: 0o700});
     const temp = `${this.file}.${randomUUID()}.tmp`;
-    writeFileSync(temp, JSON.stringify(this.data), {mode: 0o600});
-    renameSync(temp, this.file);
+    try {
+      writeFileSync(temp, JSON.stringify(this.data), {mode: 0o600});
+      renameSync(temp, this.file);
+    } catch (error) {
+      try { unlinkSync(temp); } catch { /* The write may have failed before creating it. */ }
+      throw error;
+    }
   }
 
   signup(username: unknown, password: unknown, nickname: unknown): PublicAccount {
@@ -44,7 +49,8 @@ export class AccountStore {
     const salt = randomBytes(16).toString('hex');
     const account: Account = {id: randomUUID(), username:handle, nickname: display, avatarId: AVATARS[this.data.accounts.length % AVATARS.length], createdAt:new Date().toISOString(), passwordSalt: salt, passwordHash: scryptSync(password, salt, 64).toString('hex')};
     this.data.accounts.push(account);
-    this.save();
+    try { this.save(); }
+    catch (error) { this.data.accounts.pop(); throw error; }
     return publicAccount(account);
   }
 
@@ -62,16 +68,20 @@ export class AccountStore {
     const account = this.data.accounts.find(a => a.id === accountId);
     if (!account) return null;
     if (this.data.accounts.some(a => a.id !== accountId && (a.nickname.toLowerCase() === nickname.trim().toLowerCase() || a.username.toLowerCase() === nickname.trim().toLowerCase()))) return null;
+    const previous = account.nickname;
     account.nickname = nickname.trim();
-    this.save();
+    try { this.save(); }
+    catch (error) { account.nickname = previous; throw error; }
     return publicAccount(account);
   }
 
   createSession(accountId: string): string {
     const token = randomBytes(32).toString('base64url');
     for (const [key, session] of Object.entries(this.data.sessions)) if (session.expiresAt <= Date.now()) delete this.data.sessions[key];
-    this.data.sessions[hashToken(token)] = {accountId, expiresAt: Date.now() + 30 * 24 * 60 * 60_000};
-    this.save();
+    const key = hashToken(token);
+    this.data.sessions[key] = {accountId, expiresAt: Date.now() + 30 * 24 * 60 * 60_000};
+    try { this.save(); }
+    catch (error) { delete this.data.sessions[key]; throw error; }
     return token;
   }
 
@@ -85,8 +95,11 @@ export class AccountStore {
 
   revoke(token: string | null): void {
     if (!token) return;
-    delete this.data.sessions[hashToken(token)];
-    this.save();
+    const key = hashToken(token);
+    const previous = this.data.sessions[key];
+    delete this.data.sessions[key];
+    try { this.save(); }
+    catch (error) { if (previous) this.data.sessions[key] = previous; throw error; }
   }
 
   saveMatch(match: StoredMatch): boolean {
