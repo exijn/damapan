@@ -37,3 +37,10 @@ let reversed=false;
 for(let i=0;i<100;i++) { stepPhysics([draw],1/240,i/240,[]); if(draw.vel.x<0) {reversed=true;break;} }
 assert.ok(reversed,'backspin survives the momentary zero forward speed');
 console.log('PASS: backspin can reverse through zero forward speed');
+const guarded = new BilliardsEngine('threecushion', {name:'solo',targetScore:50,finishCushionMin:0});
+for(let i=0;i<20000 && guarded.moving;i++) guarded.step(1/240);
+assert.equal(guarded.shoot({angleRad:0,power:.5,spinTop:NaN,spinSide:0}),false);
+assert.equal(guarded.moving,false);
+assert.equal(guarded.shoot({angleRad:0,power:.5,spinTop:100,spinSide:0,elevation:100}),true);
+assert.ok(Math.abs(guarded.getBall('white').angular.z) < 200);
+console.log('PASS: invalid shot rejected and out-of-range spin/elevation clamped');
