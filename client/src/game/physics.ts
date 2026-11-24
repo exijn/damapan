@@ -81,31 +81,33 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
   }
 
   // cushions
+  // Side spin's tangential velocity at the rail contact is opposed by
+  // friction; the sideways impulse therefore has the opposite sign.
   for (const ball of balls) {
     const bounds = ballBounds(spec, ball.radius);
     if (ball.pos.x < bounds.minX) {
       ball.pos.x = bounds.minX;
       ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
-      ball.vel.y += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.vel.y -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'left', t: elapsed });
     } else if (ball.pos.x > bounds.maxX) {
       ball.pos.x = bounds.maxX;
       ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
-      ball.vel.y -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.vel.y += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'right', t: elapsed });
     }
     if (ball.pos.y < bounds.minY) {
       ball.pos.y = bounds.minY;
       ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
-      ball.vel.x -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.vel.x += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'top', t: elapsed });
     } else if (ball.pos.y > bounds.maxY) {
       ball.pos.y = bounds.maxY;
       ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
-      ball.vel.x += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.vel.x -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'bottom', t: elapsed });
     }

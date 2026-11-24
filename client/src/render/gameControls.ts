@@ -19,7 +19,7 @@ export const CONTROL_MAP = {
   aim: [
     {keys: pair(CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight), action: '조준 방향'},
     {keys: pair(CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown), action: '파워'},
-    {keys: [CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight].map(display).join(' '), action: '당점 상하좌우'},
+    {keys: [CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight].map(display).join(' '), action: '수구 당점: W 위 · S 아래 · A 왼쪽 · D 오른쪽'},
     {keys: `${display(CONTROL_KEYS.fine)} + 방향키 / WASD`, action: '정밀 조절'},
     {keys: display(CONTROL_KEYS.shoot), action: '샷'},
   ],

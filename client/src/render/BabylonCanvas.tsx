@@ -3,9 +3,10 @@ import { GameControls, isDirectionalKey, type ControlMode, type StrokeMode } fro
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
+import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotOutcome } from '../game/types';
-import { buildTableScene, fitTopCamera, moveFreeCamera, positionCue, resetFreeCamera, updateBehindCamera, updateTearVisual } from './sceneSetup';
+import { buildTableScene, fitTopCamera, moveFreeCamera, positionCue, resetFreeCamera, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
 
 export type CameraMode = 'top' | 'behind' | 'free';
 
@@ -53,7 +54,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
     if (!canvas) return;
 
     const spec = TABLE_SPECS[engine.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, tearMesh, topCamera, behindCamera, freeCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera, freeCamera } = buildTableScene(
       canvas,
       engine.balls.map((b) => b.id),
       spec,
@@ -142,6 +143,15 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
 
       const currentPlayer = engine.getCurrentPlayer();
       const cueBall = engine.getBall(currentPlayer.cueBallId);
+      const canGuide = canShowInitialGuide({
+        currentTurn: engine.winnerIndex === null, stationary: engine.canShoot(),
+        inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
+        aimMode: controls.mode === 'aim', normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
+      });
+      updateInitialGuide(aimGuide, canGuide ? initialTravelGuide(
+        {id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y},
+        engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})), controls.aimAngle, spec,
+      ) : null);
 
       // cue indicator
       if (engine.canShoot()) {

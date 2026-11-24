@@ -1,8 +1,10 @@
 import {
   ArcRotateCamera,
   Color3,
+  Color4,
   Engine,
   HemisphericLight,
+  LinesMesh,
   Mesh,
   MeshBuilder,
   PointLight,
@@ -13,6 +15,8 @@ import {
   Vector3,
 } from '@babylonjs/core';
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
+import type { InitialTravelGuide } from '../game/initialTravelGuide';
+import { cueTipPosition } from '../game/impactPoint';
 import { CONTROL_KEYS } from './gameControls';
 
 export const CUE_INDICATOR_LENGTH = 1.42;
@@ -45,6 +49,7 @@ export interface TableScene {
   scene: Scene;
   ballMeshes: Map<string, Mesh>;
   cueIndicator: TransformNode;
+  aimGuide: LinesMesh;
   tearMesh: TransformNode;
   topCamera: ArcRotateCamera;
   behindCamera: UniversalCamera;
@@ -257,6 +262,13 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   cuePart('butt-end-ring', 1.403, 1.410, .032, .032, new Color3(.54, .47, .33));
   cuePart('rubber-bumper', 1.410, CUE_INDICATOR_LENGTH, .032, .030, new Color3(.075, .073, .068));
 
+  const aimGuide = MeshBuilder.CreateLines('approximate-initial-path', {
+    points: [new Vector3(0, .007, 0), new Vector3(0, .007, 0)], updatable: true,
+    colors: [new Color4(.24, .52, .49, .42), new Color4(.24, .52, .49, .42)],
+  }, scene);
+  aimGuide.isPickable = false;
+  aimGuide.isVisible = false;
+
   // Visual only: a layered cloth split, never part of the physics meshes.
   const tearMesh = new TransformNode('cloth-tear', scene);
   const tearMaterial = new StandardMaterial('tear-dark', scene);
@@ -310,7 +322,17 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
 
   scene.activeCamera = topCamera;
 
-  return { babylonEngine, scene, ballMeshes, cueIndicator, tearMesh, topCamera, behindCamera, freeCamera };
+  return { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera, freeCamera };
+}
+
+export function updateInitialGuide(mesh: LinesMesh, guide: InitialTravelGuide | null): void {
+  mesh.isVisible = guide !== null;
+  if (!guide) return;
+  MeshBuilder.CreateLines('approximate-initial-path', {
+    points: [new Vector3(guide.start.x, .007, guide.start.y), new Vector3(guide.end.x, .007, guide.end.y)],
+    instance: mesh,
+    colors: [new Color4(.24, .52, .49, .42), new Color4(.24, .52, .49, .42)],
+  });
 }
 
 export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;serial:number} | null, now: number, started: {serial:number;at:number}): void {
@@ -359,17 +381,8 @@ export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: str
 
 export function cueRailClearance(x: number, z: number, angle: number, top: number, side: number, radius: number, spec: TableSpec): number {
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  // The HUD tip travels 38% of its diameter, i.e. 76% of the ball radius.
-  // Clamp diagonal selections to the face of the ball, then meet the sphere
-  // at its real depth instead of keeping the tip a full radius behind it.
-  const rawTop = top * radius * .76, rawSide = side * radius * .76;
-  const radial = Math.hypot(rawTop, rawSide);
-  const fit = radial > radius * .82 ? radius * .82 / radial : 1;
-  const tipTop = rawTop * fit, tipSide = rawSide * fit;
-  const contactDepth = Math.sqrt(radius * radius - tipTop * tipTop - tipSide * tipSide);
-  const tipX = x - dx * contactDepth - dz * tipSide;
-  const tipZ = z - dz * contactDepth + dx * tipSide;
-  const tipY = radius + tipTop;
+  const tip = cueTipPosition(x, z, angle, top, side, radius);
+  const tipX = tip.x, tipZ = tip.z, tipY = tip.y;
   const halfWidth = spec.width / 2 + RAIL_SETBACK;
   const halfHeight = spec.height / 2 + RAIL_SETBACK;
   // Check the tapered shaft against all four wooden rail boxes. Sampling the
@@ -405,21 +418,17 @@ export function cueRailClearance(x: number, z: number, angle: number, top: numbe
 
 export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0, spec: TableSpec = TABLE_SPECS.threecushion): void {
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  const rawTop = top * radius * .76, rawSide = side * radius * .76;
-  const radial = Math.hypot(rawTop, rawSide);
-  const fit = radial > radius * .82 ? radius * .82 / radial : 1;
-  const tipTop = rawTop * fit, tipSide = rawSide * fit;
-  const contactDepth = Math.sqrt(radius * radius - tipTop * tipTop - tipSide * tipSide);
+  const tip = cueTipPosition(x, z, angle, top, side, radius);
   const clearanceKey = `${x}|${z}|${angle}|${top}|${side}|${radius}|${spec.width}`;
   const cached = cueClearanceCache.get(cue);
   const visualElevation = elevation > 0 ? elevation : cached?.key === clearanceKey
     ? cached.tilt : cueRailClearance(x, z, angle, top, side, radius, spec);
   if (elevation === 0 && cached?.key !== clearanceKey) cueClearanceCache.set(cue, { key: clearanceKey, tilt: visualElevation });
-  const centreDistance = contactDepth + (CUE_INDICATOR_LENGTH / 2 + stroke) * Math.cos(visualElevation);
+  const centreDistance = (CUE_INDICATOR_LENGTH / 2 + stroke) * Math.cos(visualElevation);
   cue.position.set(
-    x - dx * centreDistance - dz * tipSide,
-    radius + tipTop + (CUE_INDICATOR_LENGTH / 2 + stroke) * Math.sin(visualElevation),
-    z - dz * centreDistance + dx * tipSide,
+    tip.x - dx * centreDistance,
+    tip.y + (CUE_INDICATOR_LENGTH / 2 + stroke) * Math.sin(visualElevation),
+    tip.z - dz * centreDistance,
   );
   cue.rotation.y = -angle;
   cue.rotation.z = Math.PI / 2 - visualElevation;

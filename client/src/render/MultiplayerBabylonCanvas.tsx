@@ -3,10 +3,11 @@ import { GameControls, isDirectionalKey, type StrokeMode } from './gameControls'
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
+import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
 import type { ShotInput } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
 import type { CameraMode, HudSnapshot } from './BabylonCanvas';
-import { buildTableScene, fitTopCamera, moveFreeCamera, positionCue, resetFreeCamera, updateBehindCamera, updateTearVisual } from './sceneSetup';
+import { buildTableScene, fitTopCamera, moveFreeCamera, positionCue, resetFreeCamera, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
 
 interface Props {
   snapshot: RoomSnapshot;
@@ -28,7 +29,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     if (!canvas) return;
 
     const spec = TABLE_SPECS[snapshot.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, tearMesh, topCamera, behindCamera, freeCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera, freeCamera } = buildTableScene(
       canvas,
       snapshotRef.current.balls.map((b) => b.id),
       spec,
@@ -106,6 +107,14 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const myCueBallId = snap.players.find((p) => p.sessionId === mySessionId)?.cueBallId;
       const activeCueBallId = snap.players[snap.turnIndex]?.cueBallId;
       const cueBallForDisplay = snap.balls.find((b) => b.id === (isMyTurn() ? myCueBallId : activeCueBallId));
+      const canGuide = canShowInitialGuide({
+        currentTurn: snap.turnSessionId === mySessionId && snap.phase === 'playing', stationary: !snap.moving,
+        inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
+        aimMode: controls.mode === 'aim', normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
+      });
+      updateInitialGuide(aimGuide, canGuide && cueBallForDisplay ? initialTravelGuide(
+        cueBallForDisplay, snap.balls, controls.aimAngle, spec,
+      ) : null);
 
       if (isMyTurn() && cueBallForDisplay) {
         cueIndicator.setEnabled(true);

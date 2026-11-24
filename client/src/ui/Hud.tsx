@@ -1,13 +1,14 @@
 import { Avatar } from './avatars/Avatar';
 import type { HudSnapshot } from '../render/BabylonCanvas';
+import { impactMarker } from '../game/impactPoint';
 
 export function Hud({ snap }: { snap: HudSnapshot | null }) {
   if (!snap) return null;
 
-  const spinFit = Math.min(1, 41 / Math.max(1, Math.hypot(snap.spinSide * 38, snap.spinTop * 38)));
+  const marker = impactMarker(snap.spinTop, snap.spinSide);
   const spinDot = {
-    left: `${50 + snap.spinSide * 38 * spinFit}%`,
-    top: `${50 - snap.spinTop * 38 * spinFit}%`,
+    left: `${marker.left}%`,
+    top: `${marker.top}%`,
   };
 
   const showCushionCounter = snap.moving && (snap.mode === 'threecushion' || snap.reachedTarget[snap.turnIndex]);
