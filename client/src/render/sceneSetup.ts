@@ -210,7 +210,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   behindCamera.minZ = 0.02;
   behindCamera.fov = 1.02;
 
-  const freeCamera = new ArcRotateCamera('free', 1.1, .72, spec.width + .35, Vector3.Zero(), scene);
+  const freeCamera = new ArcRotateCamera('free', 1.1, .72, spec.width + .70, Vector3.Zero(), scene);
   freeCamera.lowerRadiusLimit = spec.width * .72;
   freeCamera.upperRadiusLimit = spec.width * 1.75;
   freeCamera.lowerBetaLimit = .18;
@@ -236,7 +236,7 @@ export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;s
 }
 
 export function resetFreeCamera(camera: ArcRotateCamera, spec: TableSpec): void {
-  camera.alpha = 1.1; camera.beta = .72; camera.radius = spec.width + .35;
+  camera.alpha = 1.1; camera.beta = .72; camera.radius = spec.width + .70;
   camera.setTarget(Vector3.Zero());
 }
 
