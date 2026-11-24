@@ -37,6 +37,14 @@ try {
   assert.equal(store.records(alice.id).recent[0].id, id);
   assert.equal(new AccountStore(path).records(bob.id).overall.played, 1);
   assert.equal(store.saveMatch(store.records(bob.id).recent[0]), false);
+  assert.equal(room.resume('a',socket(),bob),false,'another account cannot take an authenticated seat');
+  let closed=0;
+  a.close=()=>{closed++;};
+  const replacement=socket();
+  assert.equal(room.resume('a',replacement,alice),true);
+  assert.equal(closed,1);
+  assert.equal(room.hasConnection('a',a),false);
+  assert.equal(room.hasConnection('a',replacement),true);
   const active = new BilliardsEngine('threecushion', {name:'A',targetScore:5,finishCushionMin:0}, {name:'B',targetScore:5,finishCushionMin:0}, [{name:'C',targetScore:5,finishCushionMin:0}]);
   assert.equal(active.shoot({angleRad:0,power:.5,spinTop:0,spinSide:0}), true);
   active.forfeitPlayer(2, 'quit');

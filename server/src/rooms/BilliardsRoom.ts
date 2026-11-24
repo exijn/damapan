@@ -48,12 +48,18 @@ export class BilliardsRoom {
 
   get hasConnections(): boolean { return this.conns.length > 0; }
 
+  hasConnection(sessionId: string, ws: WebSocket): boolean {
+    return this.conns.some(conn => conn.sessionId === sessionId && conn.ws === ws);
+  }
+
   resume(sessionId: string, ws: WebSocket, account: PublicAccount | null = null): boolean {
     const player = this.lobbyPlayers.find(p => p.sessionId === sessionId);
     if (!player) return false;
     if (player.accountId && player.accountId !== account?.id) return false;
+    const replaced = this.conns.filter(conn => conn.sessionId === sessionId);
     this.conns = this.conns.filter(conn => conn.sessionId !== sessionId);
     this.conns.push({sessionId, ws});
+    for (const old of replaced) if (old.ws !== ws) old.ws.close?.(4000, 'replaced');
     player.connected = true;
     const timer = this.disconnectTimers.get(sessionId);
     if (timer) clearTimeout(timer);

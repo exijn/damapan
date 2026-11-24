@@ -80,11 +80,11 @@ function send(ws: WebSocket, msg: ServerMessage) {
 }
 
 wss.on('connection', (ws, req) => {
+  ws.on('error', () => { /* The close event releases the room seat. */ });
   if (!sameOrigin(req.headers.origin, req.headers.host)) {ws.close(1008, 'origin denied'); return;}
   const account = accounts.accountForToken(tokenFromCookie(req.headers.cookie));
   let sessionId = roomManager.generateSessionId();
   let joinedRoomId: string | null = null;
-  ws.on('error', () => { /* The close event releases the room seat. */ });
 
   ws.on('message', (raw) => {
     let msg: ClientMessage;
@@ -141,7 +141,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     const room = roomManager.getRoom(joinedRoomId);
-    if (!room) return;
+    if (!room?.hasConnection(sessionId, ws)) return;
     room.handleMessage(sessionId, msg);
   });
 
