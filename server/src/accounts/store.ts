@@ -92,7 +92,8 @@ export class AccountStore {
   saveMatch(match: StoredMatch): boolean {
     if (this.data.matches.some(m => m.id === match.id)) return false;
     this.data.matches.push(match);
-    this.save();
+    try { this.save(); }
+    catch (error) { this.data.matches.pop(); throw error; }
     return true;
   }
 

@@ -30,8 +30,9 @@ const connect = async () => {
   const a=group[0];
   a.send({type:'create',name:'QA-0'});
   await wait(() => a.id && a.snapshot);
-  a.send({type:'setConfig',mode,targetScores:[15],finishCushionMins:[1],capacity:count});
-  await wait(() => a.snapshot.capacity===count);
+  a.send({type:'setConfig',mode,targetScores:[15],finishCushionMins:[1],capacity:count,backPenalty:mode==='fourball'});
+  await wait(() => a.snapshot.capacity===count && a.snapshot.mode===mode && a.snapshot.backPenalty===(mode==='fourball'));
+  assert.equal(a.snapshot.backPenalty,mode==='fourball');
   for(let i=1;i<count;i++) {
    group[i].send({type:'join',roomId:a.snapshot.roomId,name:'QA-'+i});
    await wait(() => group[i].id && a.snapshot.lobbyPlayers.length===i+1);
@@ -43,7 +44,7 @@ const connect = async () => {
   for(let shot=0;shot<count;shot++) {
    const before=a.snapshot;
    const shooter=group.find(c=>c.id===before.turnSessionId);
-   shooter.send({type:'shoot',shotId:`${mode}-${count}-${shot}`,input:{angleRad:0.4,power:0.05,spinTop:shot===0?.3:0,spinSide:shot===0?.2:0,elevation:shot===0?.2:0}});
+   shooter.send({type:'shoot',shotId:`${mode}-${count}-${shot}`,input:{angleRad:0.4,power:0.05,spinTop:shot===0?.3:0,spinSide:shot===0?.2:0,mode:'normal'}});
    await wait(()=>a.snapshot.moving);
    await wait(()=>group.every(c=>!c.snapshot.moving && c.snapshot.lastOutcome));
    for(const c of group) { assert.deepEqual(c.snapshot.balls,a.snapshot.balls); assert.deepEqual(c.snapshot.players,a.snapshot.players); assert.equal(c.snapshot.turnIndex,a.snapshot.turnIndex); }

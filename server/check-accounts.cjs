@@ -46,6 +46,13 @@ try {
   assert.equal(store.records(alice.id).recent[0].id, id);
   assert.equal(new AccountStore(path).records(bob.id).overall.played, 1);
   assert.equal(store.saveMatch(store.records(bob.id).recent[0]), false);
+  const retryable={...store.records(bob.id).recent[0],id:'retryable-record'};
+  const realSave=store.save.bind(store);
+  store.save=()=>{throw Error('simulated disk error');};
+  assert.throws(()=>store.saveMatch(retryable),/simulated disk error/);
+  store.save=realSave;
+  assert.equal(store.saveMatch(retryable),true,'a failed disk write must remain retryable');
+  assert.equal(new AccountStore(path).records(alice.id).recent[0].id,retryable.id);
   assert.equal(room.resume('a',socket(),bob),false,'another account cannot take an authenticated seat');
   let closed=0;
   a.close=()=>{closed++;};

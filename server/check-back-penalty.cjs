@@ -18,5 +18,8 @@ for(const count of [2,3,4]) {
  room.handleMessage(ids[0],{type:'setConfig',mode:'fourball',targetScores:ids.map(()=>15),finishCushionMins:ids.map(()=>1),capacity:count,backPenalty:true});
  assert.equal(room.backPenalty,true);assert.equal(room.conns[0].ws.messages.at(-1).data.backPenalty,true);
  ids.forEach(id=>room.handleMessage(id,{type:'ready',ready:true}));assert.equal(room.engine.backPenalty,true);
+ settle(room.engine);room.engine.events=[hit('white','yellow')];room.engine.resolveShot();room.broadcastSnapshot();
+ const live=room.conns[0].ws.messages.at(-1).data;
+ assert.equal(live.players[0].score,-1);assert.equal(live.players[0].everScored,false);assert.equal(live.backPenalty,true);
  console.log(`PASS: ${count}-player early fouls, first score, disabled/solo, room sync`);
 }
