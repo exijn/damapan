@@ -58,6 +58,9 @@ async function main() {
   assert.equal((await request('/api/auth/logout','POST',{},cookie)).status,200);
   assert.equal((await request('/api/auth/me','GET',null,cookie)).json.account,null);
   assert.equal((await request('/api/auth/login','POST',{username:'http_user',password:'passphrase-123'})).status,200);
+  const secureLogin=await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json','x-forwarded-proto':'https'},body:JSON.stringify({username:'http_user',password:'passphrase-123'})});
+  assert.equal(secureLogin.status,200);
+  assert.ok(secureLogin.headers.get('set-cookie').includes('; Secure'));
   console.log('PASS: HTTP signup/login/logout, cookie auth, records, authenticated WebSocket room');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{child.kill();rmSync(dir,{recursive:true,force:true});});
