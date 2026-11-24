@@ -4,6 +4,8 @@ import type { GameMode, MatchResult, ShotOutcome } from '../game/types';
 export interface LobbyPlayer {
   sessionId: string;
   name: string;
+  accountId?: string;
+  avatarId?: string;
   ready: boolean;
   connected: boolean;
   targetScoreDraft: number;
@@ -22,6 +24,7 @@ export interface RoomSnapshot {
   moving: boolean;
   winnerIndex: number | null;
   result: MatchResult | null;
+  matchId: string | null;
   tear: { x: number; y: number; serial: number } | null;
   rematchReady: string[];
   lastOutcome: ShotOutcome | null;
@@ -35,6 +38,8 @@ export interface RoomSnapshot {
     reachedTarget: boolean;
     forfeited: boolean;
     cueBallId: string;
+    accountId?: string;
+    avatarId?: string;
   }[];
   balls: { id: string; x: number; y: number; orientation?: [number, number, number, number] }[];
 }
@@ -49,6 +54,7 @@ export function buildSnapshot(
   engine: BilliardsEngine | null,
   capacity = 2,
   rematchReady: string[] = [],
+  matchId: string | null = null,
 ): RoomSnapshot {
   return {
     roomId,
@@ -62,6 +68,7 @@ export function buildSnapshot(
     moving: engine ? engine.moving : false,
     winnerIndex: engine ? engine.winnerIndex : null,
     result: engine?.result ?? null,
+    matchId,
     tear: engine?.tear ?? null,
     rematchReady,
     lastOutcome: engine ? engine.lastOutcome : null,
@@ -77,6 +84,8 @@ export function buildSnapshot(
             reachedTarget: p.reachedTarget,
             forfeited: p.forfeited,
             cueBallId: p.cueBallId,
+            accountId: lobbyPlayers[i]?.accountId,
+            avatarId: lobbyPlayers[i]?.avatarId,
           }))
         : [],
     balls: engine ? engine.balls.map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y, orientation: b.orientation })) : [],

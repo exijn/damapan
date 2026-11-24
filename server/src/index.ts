@@ -1,25 +1,83 @@
 import cors from 'cors';
 import express from 'express';
 import http from 'http';
+import { AccountStore } from './accounts/store';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { RoomManager } from './rooms/RoomManager';
 import type { ClientMessage, ServerMessage } from './rooms/protocol';
 
 const PORT = Number(process.env.PORT) || 2567;
+const accounts = new AccountStore();
+const COOKIE_NAME = 'damapan_session';
+const tokenFromCookie = (cookie: string | undefined): string | null => cookie?.split(';').map(x => x.trim()).find(x => x.startsWith(`${COOKIE_NAME}=`))?.slice(COOKIE_NAME.length + 1) ?? null;
+const sameOrigin = (origin: string | undefined, host: string | undefined): boolean => {
+  if (!origin || !host) return true;
+  try { return new URL(origin).hostname.toLowerCase() === host.split(':')[0].toLowerCase(); } catch { return false; }
+};
+const sessionCookie = (token: string, secure: boolean) => `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 60 * 60}${secure ? '; Secure' : ''}`;
 
 const app = express();
-app.use(cors());
+app.set('trust proxy', 'loopback');
+app.use(cors({origin: (origin, done) => done(null, !origin || /^https?:\/\/localhost(:\d+)?$/.test(origin)), credentials: true}));
+app.use(express.json({limit:'8kb'}));
+app.use('/api', (req, res, next) => { if (!sameOrigin(req.headers.origin, req.headers.host)) { res.status(403).json({error:'origin denied'}); return; } next(); });
 app.get('/health', (_req, res) => res.json({ ok: true }));
+const authAttempts = new Map<string, {count:number; until:number}>();
+function limitAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const key = req.ip ?? 'unknown';
+  const now = Date.now();
+  const entry = authAttempts.get(key);
+  const current = !entry || entry.until < now ? {count:0, until:now + 60_000} : entry;
+  current.count++;
+  authAttempts.set(key, current);
+  if (current.count > 12) {res.status(429).json({error:'잠시 후 다시 시도해 주세요.'}); return;}
+  next();
+}
+app.post('/api/auth/signup', limitAuth, (req, res) => {
+  try {
+    const account = accounts.signup(req.body?.username, req.body?.password, req.body?.nickname);
+    const token = accounts.createSession(account.id);
+    res.setHeader('Set-Cookie', sessionCookie(token, req.secure || req.headers['x-forwarded-proto'] === 'https'));
+    res.status(201).json({account});
+  } catch (error) { res.status(400).json({error:(error as Error).message}); }
+});
+app.post('/api/auth/login', limitAuth, (req, res) => {
+  const account = accounts.login(req.body?.username, req.body?.password);
+  if (!account) {res.status(401).json({error:'아이디 또는 비밀번호를 확인해 주세요.'}); return;}
+  const token = accounts.createSession(account.id);
+  res.setHeader('Set-Cookie', sessionCookie(token, req.secure || req.headers['x-forwarded-proto'] === 'https'));
+  res.json({account});
+});
+app.post('/api/auth/logout', (req, res) => {
+  accounts.revoke(tokenFromCookie(req.headers.cookie));
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+  res.json({ok:true});
+});
+app.get('/api/auth/me', (req, res) => res.json({account:accounts.accountForToken(tokenFromCookie(req.headers.cookie))}));
+app.patch('/api/auth/me', (req, res) => {
+  const account = accounts.accountForToken(tokenFromCookie(req.headers.cookie));
+  if (!account) {res.status(401).json({error:'login required'}); return;}
+  const updated = accounts.updateNickname(account.id, req.body?.nickname);
+  if (!updated) {res.status(400).json({error:'닉네임은 1~16자여야 합니다.'}); return;}
+  res.json({account:updated});
+});
+app.get('/api/records', (req, res) => {
+  const account = accounts.accountForToken(tokenFromCookie(req.headers.cookie));
+  if (!account) {res.status(401).json({error:'login required'}); return;}
+  res.json(accounts.records(account.id));
+});
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
-const roomManager = new RoomManager();
+const roomManager = new RoomManager(match => accounts.saveMatch(match));
 
 function send(ws: WebSocket, msg: ServerMessage) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  if (!sameOrigin(req.headers.origin, req.headers.host)) {ws.close(1008, 'origin denied'); return;}
+  const account = accounts.accountForToken(tokenFromCookie(req.headers.cookie));
   let sessionId = roomManager.generateSessionId();
   let joinedRoomId: string | null = null;
 
@@ -35,7 +93,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'create') {
       const room = roomManager.createRoom();
       joinedRoomId = room.roomId;
-      room.join(sessionId, ws, msg.name);
+      room.join(sessionId, ws, msg.name, account);
       send(ws, { type: 'joined', roomId: room.roomId, sessionId });
       return;
     }
@@ -51,14 +109,14 @@ wss.on('connection', (ws) => {
         return;
       }
       joinedRoomId = room.roomId;
-      room.join(sessionId, ws, msg.name);
+      room.join(sessionId, ws, msg.name, account);
       send(ws, { type: 'joined', roomId: room.roomId, sessionId });
       return;
     }
 
     if (msg.type === 'resume') {
       const room = roomManager.getRoom(msg.roomId);
-      if (!room?.resume(msg.sessionId, ws)) { send(ws, {type:'error', message:'이전 방을 복구할 수 없습니다.'}); return; }
+      if (!room?.resume(msg.sessionId, ws, account)) { send(ws, {type:'error', message:'이전 방을 복구할 수 없습니다.'}); return; }
       joinedRoomId = room.roomId;
       sessionId = msg.sessionId;
       send(ws, {type:'joined', roomId:room.roomId, sessionId});

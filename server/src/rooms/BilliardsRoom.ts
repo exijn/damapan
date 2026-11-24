@@ -1,4 +1,6 @@
 import type { WebSocket } from 'ws';
+import { randomUUID } from 'node:crypto';
+import type { PublicAccount, StoredMatch } from '../accounts/store';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode } from '../game/types';
 import type { ClientMessage, ServerMessage } from './protocol';
@@ -27,9 +29,14 @@ export class BilliardsRoom {
   private rematchReady = new Set<string>();
   private processedShots = new Set<string>();
   private shotSerial = 0;
+  private matchId: string | null = null;
+  private recordedMatchId: string | null = null;
+  private emoteTimes = new Map<string, number>();
+  private emoteSerial = 0;
   private random: () => number;
   private disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   onEmpty: (() => void) | null = null;
+  onMatchFinished: ((match: StoredMatch) => void) | null = null;
 
   constructor(roomId: string, random: () => number = Math.random) {
     this.roomId = roomId;
@@ -42,9 +49,10 @@ export class BilliardsRoom {
 
   get hasConnections(): boolean { return this.conns.length > 0; }
 
-  resume(sessionId: string, ws: WebSocket): boolean {
+  resume(sessionId: string, ws: WebSocket, account: PublicAccount | null = null): boolean {
     const player = this.lobbyPlayers.find(p => p.sessionId === sessionId);
     if (!player) return false;
+    if (player.accountId && player.accountId !== account?.id) return false;
     this.conns = this.conns.filter(conn => conn.sessionId !== sessionId);
     this.conns.push({sessionId, ws});
     player.connected = true;
@@ -59,13 +67,15 @@ export class BilliardsRoom {
     return this.phase === 'lobby' && this.lobbyPlayers.length < this.capacity;
   }
 
-  join(sessionId: string, ws: WebSocket, name: string): void {
+  join(sessionId: string, ws: WebSocket, name: string, account: PublicAccount | null = null): void {
     this.lobbyPlayers.forEach(p => { p.ready = false; });
     this.conns.push({ sessionId, ws });
     if (this.lobbyPlayers.length === 0) this.hostSessionId = sessionId;
     this.lobbyPlayers.push({
       sessionId,
-      name: name.slice(0, 16) || `Player${this.lobbyPlayers.length + 1}`,
+      name: account?.nickname ?? (name.slice(0, 16) || `Player${this.lobbyPlayers.length + 1}`),
+      accountId: account?.id,
+      avatarId: account?.avatarId,
       ready: false,
       connected: true,
       targetScoreDraft: 15,
@@ -90,8 +100,8 @@ export class BilliardsRoom {
         if (this.lobbyPlayers.find(player => player.sessionId === sessionId)?.connected) return;
         const index = this.sessionIds?.indexOf(sessionId) ?? -1;
         if (this.engine && index >= 0) this.engine.forfeitPlayer(index, 'quit');
-        this.stopSimLoop();
-        if (this.engine?.result) this.phase = 'finished';
+        if (!this.engine?.moving) this.stopSimLoop();
+        this.finalizeResult();
         this.broadcastSnapshot();
       }, 15000);
       timer.unref();
@@ -143,8 +153,18 @@ export class BilliardsRoom {
         const tear = BilliardsEngine.isDigShot(msg.input) && this.random() < .01;
         const ok = this.engine.shoot(msg.input, tear);
         if (ok && this.engine.moving) this.startSimLoop();
-        if (this.engine.result) this.phase = 'finished';
+        this.finalizeResult();
         this.broadcastSnapshot();
+        return;
+      }
+      case 'emote': {
+        if (!this.lobbyPlayers.some(p => p.sessionId === sessionId && p.connected)) return;
+        if (!['nice-shot','close','wow','gg'].includes(msg.emoteId)) return;
+        const now = Date.now();
+        if (now - (this.emoteTimes.get(sessionId) ?? 0) < 3000) return;
+        this.emoteTimes.set(sessionId, now);
+        const raw = JSON.stringify({type:'emote', sessionId, emoteId:msg.emoteId, serial:++this.emoteSerial});
+        for (const c of this.conns) if (c.ws.readyState === c.ws.OPEN) c.ws.send(raw);
         return;
       }
       case 'rematchReady': {
@@ -156,7 +176,7 @@ export class BilliardsRoom {
       }
       case 'returnLobby': {
         if (this.phase !== 'finished' || sessionId !== this.hostSessionId) return;
-        this.stopSimLoop(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null;
+        this.stopSimLoop(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
         this.rematchReady.clear(); this.processedShots.clear();
         this.lobbyPlayers.forEach(p => p.ready = false);
         this.broadcastSnapshot();
@@ -172,6 +192,8 @@ export class BilliardsRoom {
   private startMatch(): void {
     if (this.lobbyPlayers.length !== this.capacity) return;
     this.sessionIds = this.lobbyPlayers.map(p => p.sessionId);
+    this.matchId = randomUUID();
+    this.recordedMatchId = null;
     this.rematchReady.clear(); this.processedShots.clear();
     const p0 = this.lobbyPlayers[0];
     const p1 = this.lobbyPlayers[1];
@@ -200,7 +222,7 @@ export class BilliardsRoom {
       this.broadcastSnapshot();
       if (!this.engine.moving) {
         this.stopSimLoop();
-        if (this.engine.result) this.phase = 'finished';
+        this.finalizeResult();
         this.broadcastSnapshot();
       }
     }, TICK_MS);
@@ -213,8 +235,28 @@ export class BilliardsRoom {
     }
   }
 
+  private finalizeResult(): void {
+    if (!this.engine?.result || !this.matchId || this.recordedMatchId === this.matchId) return;
+    this.phase = 'finished';
+    this.engine.moving = false;
+    this.stopSimLoop();
+    const result = this.engine.result;
+    const participants: StoredMatch['participants'] = this.engine.players.map((player, i) => ({
+      accountId: this.lobbyPlayers[i]?.accountId ?? null,
+      nickname: player.config.name,
+      avatarId: this.lobbyPlayers[i]?.avatarId ?? null,
+      targetScore: player.config.targetScore,
+      finishCushionMin: player.config.finishCushionMin,
+      score: player.score,
+      outcome: player.forfeited ? 'forfeit' : i === result.winnerIndex ? 'win' : 'loss',
+    }));
+    // Guest-only matches have no permanent account record.
+    if (participants.some(p => p.accountId)) this.onMatchFinished?.({id:this.matchId, playedAt:new Date().toISOString(), mode:this.mode, reason:result.reason, winnerAccountId:participants[result.winnerIndex]?.accountId ?? null, participants});
+    this.recordedMatchId = this.matchId;
+  }
+
   private broadcastSnapshot(): void {
-    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady]);
+    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady], this.matchId);
     const payload: ServerMessage = { type: 'snapshot', data: snap };
     const raw = JSON.stringify(payload);
     for (const c of this.conns) {

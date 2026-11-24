@@ -14,7 +14,7 @@ import {
 } from '@babylonjs/core';
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
 
-export const CUE_INDICATOR_LENGTH = 0.65;
+export const CUE_INDICATOR_LENGTH = 1.30;
 
 export const TOP_CAMERA_ALPHA = Math.PI / 2;
 export const TOP_CAMERA_BETA = 0.12;
@@ -22,8 +22,8 @@ export const TOP_CAMERA_RADIUS = 2.65;
 
 // how far behind/above the cue ball the camera sits, and how far down the
 // aim line it looks — kept modest so it rarely ends up outside the rails
-const BEHIND_DISTANCE = 1.10;
-const BEHIND_HEIGHT = 1.55;
+const BEHIND_DISTANCE = 1.65;
+const BEHIND_HEIGHT = 1.42;
 const LOOK_AHEAD_DISTANCE = 0.45;
 const LOOK_AHEAD_HEIGHT = 0.02;
 
@@ -163,10 +163,10 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
     mesh.material = material;
     mesh.parent = cueIndicator;
   };
-  cuePart('blue-tip', 0, 0.014, 0.008, 0.008, new Color3(.09,.25,.43));
-  cuePart('ferrule', .014, .045, .008, .009, new Color3(.93,.89,.75));
-  cuePart('maple-shaft', .045, .45, .009, .015, new Color3(.74,.57,.34));
-  cuePart('dark-grip', .45, CUE_INDICATOR_LENGTH, .015, .021, new Color3(.18,.11,.08));
+  cuePart('blue-tip', 0, .012, .010, .010, new Color3(.09,.25,.43));
+  cuePart('ferrule', .012, .038, .010, .011, new Color3(.93,.89,.75));
+  cuePart('maple-shaft', .038, .94, .011, .025, new Color3(.74,.57,.34));
+  cuePart('dark-grip', .94, CUE_INDICATOR_LENGTH, .025, .029, new Color3(.18,.11,.08));
 
   // Visual only: a layered cloth split, never part of the physics meshes.
   const tearMesh = new TransformNode('cloth-tear', scene);
@@ -279,6 +279,7 @@ export function positionCue(cue: TransformNode, x: number, z: number, angle: num
 export function updateBehindCamera(camera: UniversalCamera, cueBallX: number, cueBallY: number, aimAngle: number): void {
   const dirX = Math.cos(aimAngle);
   const dirY = Math.sin(aimAngle);
-  camera.position.set(cueBallX - dirX * BEHIND_DISTANCE, BEHIND_HEIGHT, cueBallY - dirY * BEHIND_DISTANCE);
+  const sideX = -dirY, sideY = dirX;
+  camera.position.set(cueBallX - dirX * BEHIND_DISTANCE + sideX * .32, BEHIND_HEIGHT, cueBallY - dirY * BEHIND_DISTANCE + sideY * .32);
   camera.setTarget(new Vector3((cueBallX + dirX * LOOK_AHEAD_DISTANCE) * .25, LOOK_AHEAD_HEIGHT, (cueBallY + dirY * LOOK_AHEAD_DISTANCE) * .25));
 }

@@ -1,0 +1,106 @@
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { EndReason, GameMode } from '../game/types';
+
+export const AVATARS = ['ball-white', 'ball-yellow', 'ball-red', 'cue-fox'] as const;
+export type PublicAccount = { id: string; username: string; nickname: string; avatarId: string };
+type Account = PublicAccount & { passwordSalt: string; passwordHash: string };
+type Session = { accountId: string; expiresAt: number };
+export type StoredMatch = {
+  id: string; playedAt: string; mode: GameMode; reason: EndReason; winnerAccountId: string | null;
+  participants: { accountId: string | null; nickname: string; avatarId: string | null; targetScore: number; finishCushionMin: number; score: number; outcome: 'win' | 'loss' | 'forfeit'; }[];
+};
+type Data = { accounts: Account[]; sessions: Record<string, Session>; matches: StoredMatch[] };
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+const publicAccount = ({id, username, nickname, avatarId}: Account): PublicAccount => ({id, username, nickname, avatarId});
+
+export class AccountStore {
+  private data: Data;
+  constructor(private file = join(process.env.DAMAPAN_DATA_DIR || join(process.cwd(), 'data'), 'accounts.json')) {
+    try { this.data = JSON.parse(readFileSync(file, 'utf8')) as Data; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      this.data = {accounts: [], sessions: {}, matches: []};
+    }
+    if (!Array.isArray(this.data.accounts) || !Array.isArray(this.data.matches) || !this.data.sessions) throw new Error('Invalid account data');
+  }
+
+  private save(): void {
+    mkdirSync(dirname(this.file), {recursive: true, mode: 0o700});
+    const temp = `${this.file}.${randomUUID()}.tmp`;
+    writeFileSync(temp, JSON.stringify(this.data), {mode: 0o600});
+    renameSync(temp, this.file);
+  }
+
+  signup(username: unknown, password: unknown, nickname: unknown): PublicAccount {
+    if (typeof username !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(username)) throw new Error('아이디는 영문, 숫자, _로 3~24자여야 합니다.');
+    if (typeof password !== 'string' || password.length < 10 || password.length > 128) throw new Error('비밀번호는 10~128자여야 합니다.');
+    if (this.data.accounts.some(a => a.username.toLowerCase() === username.toLowerCase())) throw new Error('이미 사용 중인 아이디입니다.');
+    const display = typeof nickname === 'string' && nickname.trim() ? nickname.trim() : username;
+    if (display.length > 16) throw new Error('닉네임은 16자 이하여야 합니다.');
+    const salt = randomBytes(16).toString('hex');
+    const account: Account = {id: randomUUID(), username, nickname: display, avatarId: AVATARS[this.data.accounts.length % AVATARS.length], passwordSalt: salt, passwordHash: scryptSync(password, salt, 64).toString('hex')};
+    this.data.accounts.push(account);
+    this.save();
+    return publicAccount(account);
+  }
+
+  login(username: unknown, password: unknown): PublicAccount | null {
+    if (typeof username !== 'string' || typeof password !== 'string' || username.length > 24 || password.length > 128) return null;
+    const account = this.data.accounts.find(a => a.username.toLowerCase() === username.toLowerCase());
+    if (!account) return null;
+    const candidate = scryptSync(password, account.passwordSalt, 64);
+    if (!timingSafeEqual(candidate, Buffer.from(account.passwordHash, 'hex'))) return null;
+    return publicAccount(account);
+  }
+
+  updateNickname(accountId: string, nickname: unknown): PublicAccount | null {
+    if (typeof nickname !== 'string' || !nickname.trim() || nickname.trim().length > 16) return null;
+    const account = this.data.accounts.find(a => a.id === accountId);
+    if (!account) return null;
+    account.nickname = nickname.trim();
+    this.save();
+    return publicAccount(account);
+  }
+
+  createSession(accountId: string): string {
+    const token = randomBytes(32).toString('base64url');
+    this.data.sessions[hashToken(token)] = {accountId, expiresAt: Date.now() + 30 * 24 * 60 * 60_000};
+    this.save();
+    return token;
+  }
+
+  accountForToken(token: string | null): PublicAccount | null {
+    if (!token) return null;
+    const session = this.data.sessions[hashToken(token)];
+    if (!session || session.expiresAt <= Date.now()) return null;
+    const account = this.data.accounts.find(a => a.id === session.accountId);
+    return account ? publicAccount(account) : null;
+  }
+
+  revoke(token: string | null): void {
+    if (!token) return;
+    delete this.data.sessions[hashToken(token)];
+    this.save();
+  }
+
+  saveMatch(match: StoredMatch): boolean {
+    if (this.data.matches.some(m => m.id === match.id)) return false;
+    this.data.matches.push(match);
+    this.save();
+    return true;
+  }
+
+  records(accountId: string) {
+    const matches = this.data.matches.filter(m => m.participants.some(p => p.accountId === accountId));
+    const tally = (list: StoredMatch[]) => ({played: list.length, wins: list.filter(m => m.winnerAccountId === accountId).length, losses: list.filter(m => m.winnerAccountId !== accountId).length, forfeits: list.filter(m => m.participants.some(p => p.accountId === accountId && p.outcome === 'forfeit')).length});
+    const opponents: Record<string, ReturnType<typeof tally>> = {};
+    for (const match of matches) for (const opponent of match.participants) {
+      if (!opponent.accountId || opponent.accountId === accountId) continue;
+      opponents[opponent.accountId] = tally(matches.filter(m => m.participants.some(p => p.accountId === opponent.accountId)));
+    }
+    return {overall: tally(matches), modes: {fourball: tally(matches.filter(m => m.mode === 'fourball')), threecushion: tally(matches.filter(m => m.mode === 'threecushion'))}, recent: matches.slice(-20).reverse(), opponents};
+  }
+}

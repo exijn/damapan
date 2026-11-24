@@ -1,0 +1,51 @@
+const assert = require('node:assert/strict');
+const {mkdtempSync, rmSync} = require('node:fs');
+const {tmpdir} = require('node:os');
+const {join} = require('node:path');
+const {AccountStore} = require('./dist/accounts/store');
+const {BilliardsRoom} = require('./dist/rooms/BilliardsRoom');
+const {BilliardsEngine} = require('./dist/game/engine');
+
+const dir = mkdtempSync(join(tmpdir(), 'damapan-accounts-'));
+try {
+  const path = join(dir, 'accounts.json');
+  const store = new AccountStore(path);
+  const alice = store.signup('alice_123', 'long-secret-123', '앨리스');
+  const bob = store.signup('bob_123', 'long-secret-456', '밥');
+  assert.notEqual(alice.avatarId, bob.avatarId);
+  assert.equal(store.login('alice_123', 'wrong-secret'), null);
+  assert.equal(store.login('ALICE_123', 'long-secret-123').id, alice.id);
+  const token = store.createSession(alice.id);
+  assert.equal(new AccountStore(path).accountForToken(token).id, alice.id);
+
+  const socket = () => ({OPEN:1, readyState:1, messages:[], send(raw) {this.messages.push(JSON.parse(raw));}});
+  const room = new BilliardsRoom('TEST42');
+  room.onMatchFinished = match => store.saveMatch(match);
+  const a = socket(), b = socket();
+  room.join('a', a, 'ignored', alice); room.join('b', b, 'ignored', bob);
+  room.handleMessage('a', {type:'setConfig', mode:'threecushion', capacity:2, targetScores:[1,1], finishCushionMins:[0,0]});
+  room.handleMessage('a', {type:'ready', ready:true}); room.handleMessage('b', {type:'ready', ready:true});
+  assert.equal(room.phase, 'playing');
+  assert.equal(a.messages.at(-1).data.players[0].accountId, alice.id);
+  assert.equal(a.messages.at(-1).data.players[1].avatarId, bob.avatarId);
+  const id = room.matchId;
+  room.engine.forfeitPlayer(0, 'quit');
+  room.finalizeResult(); room.finalizeResult();
+  assert.equal(room.phase, 'finished');
+  assert.equal(store.records(bob.id).overall.wins, 1);
+  assert.equal(store.records(alice.id).overall.forfeits, 1);
+  assert.equal(store.records(alice.id).recent[0].id, id);
+  assert.equal(new AccountStore(path).records(bob.id).overall.played, 1);
+  assert.equal(store.saveMatch(store.records(bob.id).recent[0]), false);
+  const active = new BilliardsEngine('threecushion', {name:'A',targetScore:5,finishCushionMin:0}, {name:'B',targetScore:5,finishCushionMin:0}, [{name:'C',targetScore:5,finishCushionMin:0}]);
+  assert.equal(active.shoot({angleRad:0,power:.5,spinTop:0,spinSide:0}), true);
+  active.forfeitPlayer(2, 'quit');
+  assert.equal(active.moving, true, 'another player leaving cannot cancel a live shot');
+  assert.equal(active.turnIndex, 0);
+  room.handleMessage('a', {type:'emote', emoteId:'gg'});
+  room.handleMessage('a', {type:'emote', emoteId:'gg'});
+  assert.equal(b.messages.filter(m=>m.type==='emote').length, 1);
+  store.revoke(token);
+  assert.equal(new AccountStore(path).accountForToken(token), null);
+  console.log('PASS: auth, persistent match ID, account records, emote cooldown');
+} finally { rmSync(dir, {recursive:true, force:true}); }
