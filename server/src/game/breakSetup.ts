@@ -1,4 +1,4 @@
-import { MAX_HEADLESS_STEPS, PHYSICS_DT } from './constants';
+import { MAX_HEADLESS_STEPS, PHYSICS_DT, ROLLING_FRICTION } from './constants';
 import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
 import { ballBounds, type TableSpec } from './tableSpec';
 import { v2, type Vec2 } from './vec2';
@@ -20,10 +20,12 @@ export function createFourBallBreak(spec: TableSpec): Ball[] {
     createBall('yellow', opposite, spec.ballRadius),
     createBall('red2', v2(opposite.x - 0.10, opposite.y - 0.04), spec.ballRadius),
   ];
+  const target = v2((Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08);
+  const arrival = 0.70 + (Math.random() - 0.5) * 0.08;
   for (const ball of balls) {
-    const target = v2((Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.16);
     const direction = normalizeTo(target, ball.pos);
-    const speed = 1.65 + Math.random() * 0.35;
+    const distance = Math.hypot(target.x - ball.pos.x, target.y - ball.pos.y);
+    const speed = (distance / arrival + ROLLING_FRICTION * arrival / 2) * (1 + (Math.random() - 0.5) * 0.025);
     ball.vel = { x: direction.x * speed, y: direction.y * speed };
     ball.angular = { x: -ball.vel.y / ball.radius, y: 0, z: ball.vel.x / ball.radius };
     ball.state = 'rolling';
