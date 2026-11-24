@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import type { EndReason, GameMode } from '../game/types';
 
 export const AVATARS = ['ball-white', 'ball-yellow', 'ball-red', 'cue-fox'] as const;
-export type PublicAccount = { id: string; username: string; nickname: string; avatarId: string };
+export type PublicAccount = { id: string; username: string; nickname: string; avatarId: string; createdAt: string };
 type Account = PublicAccount & { passwordSalt: string; passwordHash: string };
 type Session = { accountId: string; expiresAt: number };
 export type StoredMatch = {
@@ -14,7 +14,7 @@ export type StoredMatch = {
 type Data = { accounts: Account[]; sessions: Record<string, Session>; matches: StoredMatch[] };
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-const publicAccount = ({id, username, nickname, avatarId}: Account): PublicAccount => ({id, username, nickname, avatarId});
+const publicAccount = ({id, username, nickname, avatarId, createdAt}: Account): PublicAccount => ({id, username, nickname, avatarId, createdAt});
 
 export class AccountStore {
   private data: Data;
@@ -35,13 +35,14 @@ export class AccountStore {
   }
 
   signup(username: unknown, password: unknown, nickname: unknown): PublicAccount {
-    if (typeof username !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(username)) throw new Error('아이디는 영문, 숫자, _로 3~24자여야 합니다.');
+    if (username !== undefined && (typeof username !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(username))) throw new Error('아이디는 영문, 숫자, _로 3~24자여야 합니다.');
     if (typeof password !== 'string' || password.length < 10 || password.length > 128) throw new Error('비밀번호는 10~128자여야 합니다.');
-    if (this.data.accounts.some(a => a.username.toLowerCase() === username.toLowerCase())) throw new Error('이미 사용 중인 아이디입니다.');
     const display = typeof nickname === 'string' && nickname.trim() ? nickname.trim() : username;
-    if (display.length > 16 || /[\u0000-\u001f\u007f]/.test(display)) throw new Error('닉네임은 제어 문자 없이 16자 이하여야 합니다.');
+    if (typeof display !== 'string' || display.length < 2 || display.length > 16 || /[\u0000-\u001f\u007f]/.test(display)) throw new Error('닉네임은 제어 문자 없이 2~16자여야 합니다.');
+    const handle = typeof username === 'string' ? username : `u_${randomBytes(8).toString('hex')}`;
+    if (this.data.accounts.some(a => a.username.toLowerCase() === handle.toLowerCase() || a.nickname.toLowerCase() === display.toLowerCase() || a.nickname.toLowerCase() === handle.toLowerCase() || a.username.toLowerCase() === display.toLowerCase())) throw new Error('이미 사용 중인 아이디 또는 닉네임입니다.');
     const salt = randomBytes(16).toString('hex');
-    const account: Account = {id: randomUUID(), username, nickname: display, avatarId: AVATARS[this.data.accounts.length % AVATARS.length], passwordSalt: salt, passwordHash: scryptSync(password, salt, 64).toString('hex')};
+    const account: Account = {id: randomUUID(), username:handle, nickname: display, avatarId: AVATARS[this.data.accounts.length % AVATARS.length], createdAt:new Date().toISOString(), passwordSalt: salt, passwordHash: scryptSync(password, salt, 64).toString('hex')};
     this.data.accounts.push(account);
     this.save();
     return publicAccount(account);
@@ -49,7 +50,7 @@ export class AccountStore {
 
   login(username: unknown, password: unknown): PublicAccount | null {
     if (typeof username !== 'string' || typeof password !== 'string' || username.length > 24 || password.length > 128) return null;
-    const account = this.data.accounts.find(a => a.username.toLowerCase() === username.toLowerCase());
+    const account = this.data.accounts.find(a => a.username.toLowerCase() === username.toLowerCase() || a.nickname.toLowerCase() === username.toLowerCase());
     if (!account) return null;
     const candidate = scryptSync(password, account.passwordSalt, 64);
     if (!timingSafeEqual(candidate, Buffer.from(account.passwordHash, 'hex'))) return null;
@@ -57,9 +58,10 @@ export class AccountStore {
   }
 
   updateNickname(accountId: string, nickname: unknown): PublicAccount | null {
-    if (typeof nickname !== 'string' || !nickname.trim() || nickname.trim().length > 16 || /[\u0000-\u001f\u007f]/.test(nickname)) return null;
+    if (typeof nickname !== 'string' || nickname.trim().length < 2 || nickname.trim().length > 16 || /[\u0000-\u001f\u007f]/.test(nickname)) return null;
     const account = this.data.accounts.find(a => a.id === accountId);
     if (!account) return null;
+    if (this.data.accounts.some(a => a.id !== accountId && (a.nickname.toLowerCase() === nickname.trim().toLowerCase() || a.username.toLowerCase() === nickname.trim().toLowerCase()))) return null;
     account.nickname = nickname.trim();
     this.save();
     return publicAccount(account);

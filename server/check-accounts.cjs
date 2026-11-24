@@ -11,7 +11,7 @@ try {
   const path = join(dir, 'accounts.json');
   const store = new AccountStore(path);
   const alice = store.signup('alice_123', 'long-secret-123', '앨리스');
-  const bob = store.signup('bob_123', 'long-secret-456', '밥');
+  const bob = store.signup('bob_123', 'long-secret-456', '바비');
   assert.notEqual(alice.avatarId, bob.avatarId);
   assert.equal(store.login('alice_123', 'wrong-secret'), null);
   assert.equal(store.login('ALICE_123', 'long-secret-123').id, alice.id);
@@ -74,8 +74,8 @@ try {
   assert.equal(savedFour.participants[2].outcome,'forfeit');
   assert.equal(savedFour.participants[0].forfeitReason,'cloth-tear');
   assert.equal(savedFour.participants[2].forfeitReason,'quit');
-  room.handleMessage('a', {type:'emote', emoteId:'gg'});
-  room.handleMessage('a', {type:'emote', emoteId:'gg'});
+  room.handleMessage('a', {type:'emote', emoteId:'lucky'});
+  room.handleMessage('a', {type:'emote', emoteId:'lucky'});
   assert.equal(b.messages.filter(m=>m.type==='emote').length, 1);
   store.revoke(token);
   assert.equal(new AccountStore(path).accountForToken(token), null);

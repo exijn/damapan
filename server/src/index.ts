@@ -46,8 +46,8 @@ app.post('/api/auth/signup', limitAuth, (req, res) => {
   } catch (error) { res.status(400).json({error:(error as Error).message}); }
 });
 app.post('/api/auth/login', limitAuth, (req, res) => {
-  const account = accounts.login(req.body?.username, req.body?.password);
-  if (!account) {res.status(401).json({error:'아이디 또는 비밀번호를 확인해 주세요.'}); return;}
+  const account = accounts.login(req.body?.username ?? req.body?.nickname, req.body?.password);
+  if (!account) {res.status(401).json({error:'닉네임 또는 비밀번호를 확인해 주세요.'}); return;}
   const token = accounts.createSession(account.id);
   res.setHeader('Set-Cookie', sessionCookie(token, req.secure || req.headers['x-forwarded-proto'] === 'https'));
   res.json({account});
@@ -62,7 +62,7 @@ app.patch('/api/auth/me', (req, res) => {
   const account = accounts.accountForToken(tokenFromCookie(req.headers.cookie));
   if (!account) {res.status(401).json({error:'login required'}); return;}
   const updated = accounts.updateNickname(account.id, req.body?.nickname);
-  if (!updated) {res.status(400).json({error:'닉네임은 1~16자여야 합니다.'}); return;}
+  if (!updated) {res.status(400).json({error:'닉네임은 중복 없이 2~16자여야 합니다.'}); return;}
   res.json({account:updated});
 });
 app.get('/api/records', (req, res) => {
