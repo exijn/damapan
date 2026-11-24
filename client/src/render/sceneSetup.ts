@@ -122,11 +122,12 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   shadow.material = contact;
   const wall = new StandardMaterial('wall', scene);
   wall.diffuseColor = new Color3(0.58, 0.61, 0.53);
-  box('back-wall', 12, 3.6, 0.12, 0, 1, -5, wall);
-  box('side-wall', 0.12, 3.6, 12, -5, 1, 0, wall);
-  box('bench', 2, 0.15, 0.45, 2.5, -0.28, -4.4, wood);
-  box('bench-back', 2, 0.65, 0.10, 2.5, 0, -4.6, wood);
-  for (let i = 0; i < 5; i++) box('rack-cue', 0.018, 1.25, 0.018, -1 + i * 0.12, 0, -4.85, wood);
+  // Leave enough clearance for the farthest free-camera orbit and pan.
+  box('back-wall', 13, 3.6, 0.12, 0, 1, -6.5, wall);
+  box('side-wall', 0.12, 3.6, 13, -6.5, 1, 0, wall);
+  box('bench', 2, 0.15, 0.45, 2.5, -0.28, -5.9, wood);
+  box('bench-back', 2, 0.65, 0.10, 2.5, 0, -6.1, wood);
+  for (let i = 0; i < 5; i++) box('rack-cue', 0.018, 1.25, 0.018, -1 + i * 0.12, 0, -6.35, wood);
   const lightMat = new StandardMaterial('ceiling-panel', scene);
   lightMat.emissiveColor = new Color3(0.85, 0.80, 0.64);
   for (const x of [-2.6, 2.6]) box('light-panel', 0.6, 0.08, 1.5, x, 2.5, 0, lightMat);
@@ -203,6 +204,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   topCamera.upperRadiusLimit = 5.5;
   topCamera.lowerBetaLimit = 0.05;
   topCamera.upperBetaLimit = 0.9;
+  topCamera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
 
   // driven entirely from code each frame (never user-controlled) — see updateBehindCamera()
   const behindCamera = new UniversalCamera('behind', new Vector3(0, BEHIND_HEIGHT, -0.5), scene);
@@ -216,6 +218,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   freeCamera.lowerBetaLimit = .18;
   freeCamera.upperBetaLimit = 1.20;
   freeCamera.minZ = .02;
+  freeCamera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
 
   scene.activeCamera = topCamera;
   topCamera.attachControl(canvas, true);
@@ -236,8 +239,8 @@ export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;s
 }
 
 export function resetFreeCamera(camera: ArcRotateCamera, spec: TableSpec): void {
-  camera.alpha = 1.1; camera.beta = .72; camera.radius = spec.width + .70;
   camera.setTarget(Vector3.Zero());
+  camera.alpha = 1.1; camera.beta = .72; camera.radius = spec.width + .70;
 }
 
 export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: HTMLCanvasElement): void {
@@ -254,13 +257,15 @@ export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: H
 
 export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: string): number}, spec: TableSpec): void {
   const delta = (positive: string, negative: string) => input.seconds(positive) - input.seconds(negative);
-  camera.alpha += delta('l','h') * .9;
-  camera.beta = Math.max(.18, Math.min(1.20, camera.beta + delta('k','i') * .6));
-  camera.radius = Math.max(spec.width*.72, Math.min(spec.width*1.75, camera.radius + delta('[',']') * 1.2));
+  const alpha = camera.alpha + delta('l','h') * .9;
+  const beta = Math.max(.18, Math.min(1.20, camera.beta + delta('k','i') * .6));
+  const radius = Math.max(spec.width*.72, Math.min(spec.width*1.75, camera.radius + delta('[',']') * 1.2));
   const target = camera.target.clone();
   target.x = Math.max(-spec.width*.42, Math.min(spec.width*.42, target.x + delta('o','u')*.5));
   target.z = Math.max(-spec.height*.42, Math.min(spec.height*.42, target.z + delta('n','j')*.5));
+  // Babylon setTarget can recompute orbit angles and radius from the old position.
   camera.setTarget(target);
+  camera.alpha = alpha; camera.beta = beta; camera.radius = radius;
 }
 
 export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0): void {
