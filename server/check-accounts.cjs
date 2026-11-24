@@ -56,7 +56,8 @@ try {
   assert.equal(active.moving, true, 'another player leaving cannot cancel a live shot');
   assert.equal(active.turnIndex, 0);
   const four = new BilliardsRoom('FOUR44');
-  four.onMatchFinished = match => store.saveMatch(match);
+  let recordAttempts=0;
+  four.onMatchFinished = match => {if(++recordAttempts===1) throw Error('simulated write failure');store.saveMatch(match);};
   const c = store.signup('carol_123', 'long-secret-789', '캐럴');
   const d = store.signup('david_123', 'long-secret-012', '데이비드');
   [alice,bob,c,d].forEach((account,i)=>four.join(`four-${i}`,socket(),account.nickname,account));
@@ -69,6 +70,11 @@ try {
   four.engine.forfeitPlayer(2,'quit');
   four.engine.forfeitPlayer(3,'quit');
   four.finalizeResult();
+  assert.equal(four.phase,'finished');
+  four.flushRecords();
+  assert.equal(recordAttempts,2);
+  four.flushRecords();
+  assert.equal(recordAttempts,2);
   const savedFour=store.records(bob.id).recent[0];
   assert.equal(savedFour.participants.length,4);
   assert.equal(savedFour.participants[1].outcome,'win');

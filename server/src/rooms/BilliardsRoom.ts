@@ -30,6 +30,8 @@ export class BilliardsRoom {
   private processedShots = new Set<string>();
   private matchId: string | null = null;
   private recordedMatchId: string | null = null;
+  private recordQueue: StoredMatch[] = [];
+  private recordRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private emoteTimes = new Map<string, number>();
   private emoteSerial = 0;
   private random: () => number;
@@ -267,8 +269,24 @@ export class BilliardsRoom {
       forfeitReason: player.forfeitReason,
     }));
     // Guest-only matches have no permanent account record.
-    if (participants.some(p => p.accountId)) this.onMatchFinished?.({id:this.matchId, playedAt:new Date().toISOString(), mode:this.mode, reason:result.reason, winnerAccountId:participants[result.winnerIndex]?.accountId ?? null, participants});
+    if (participants.some(p => p.accountId)) this.recordQueue.push({id:this.matchId, playedAt:new Date().toISOString(), mode:this.mode, reason:result.reason, winnerAccountId:participants[result.winnerIndex]?.accountId ?? null, participants});
     this.recordedMatchId = this.matchId;
+    this.flushRecords();
+  }
+
+  private flushRecords(): void {
+    while (this.recordQueue.length && this.onMatchFinished) {
+      try { this.onMatchFinished(this.recordQueue[0]); this.recordQueue.shift(); }
+      catch {
+        console.error('[damapan] match record write failed; retrying');
+        if (!this.recordRetryTimer) {
+          this.recordRetryTimer = setTimeout(() => { this.recordRetryTimer = null; this.flushRecords(); }, 5000);
+          this.recordRetryTimer.unref();
+        }
+        return;
+      }
+    }
+    if (!this.recordQueue.length && this.recordRetryTimer) {clearTimeout(this.recordRetryTimer); this.recordRetryTimer = null;}
   }
 
   private broadcastSnapshot(): void {
