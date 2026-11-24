@@ -83,6 +83,7 @@ export class BilliardsEngine {
 
   private finish(reason: MatchResult['reason'], winnerIndex: number): void {
     if (this.result) return;
+    this.moving = false;
     this.winnerIndex = winnerIndex;
     this.players[winnerIndex].won = true;
     this.result = { reason, winnerIndex, forfeitedIndexes: this.players.flatMap((player, index) => player.forfeited ? [index] : []), forfeitReasons: this.players.map(player => player.forfeitReason), scores: this.players.map(player => player.score), names: this.players.map(player => player.config.name) };
@@ -92,7 +93,8 @@ export class BilliardsEngine {
     if (this.result || !this.players[index] || this.players[index].forfeited) return;
     this.players[index].forfeited = true;
     this.players[index].forfeitReason = reason;
-    this.moving = false;
+    // A departing spectator must not cancel another player's in-flight shot.
+    if (this.turnIndex === index) this.moving = false;
     this.lastOutcome = { kind: reason === 'cloth-tear' ? 'cloth-tear' : 'miss', message: reason === 'cloth-tear' ? `${this.players[index].config.name} 천 파손 · 몰수패` : `${this.players[index].config.name} 기권` };
     const remaining = this.players.flatMap((player, i) => player.forfeited ? [] : [i]);
     if (remaining.length === 1) this.finish(reason, remaining[0]);
