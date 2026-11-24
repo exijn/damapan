@@ -39,6 +39,7 @@ async function main() {
   assert.equal(nicknameOnly.status,201);
   assert.equal((await request('/api/auth/login','POST',{nickname:'한글선수',password:'long-secret-999'})).json.account.id,nicknameOnly.json.account.id);
   const cookie = signup.cookie.split(';')[0];
+  assert.equal((await fetch(base+'/api/auth/me',{headers:{cookie}})).headers.get('cache-control'),'no-store');
   assert.equal((await request('/api/auth/me','GET',null,cookie)).json.account.nickname,'HTTP 선수');
   assert.equal((await request('/api/auth/me','PATCH',{nickname:'새 닉네임'},cookie)).json.account.nickname,'새 닉네임');
   assert.equal((await request('/api/records','GET',null,cookie)).json.overall.played,0);

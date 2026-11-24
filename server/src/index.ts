@@ -20,7 +20,11 @@ const app = express();
 app.set('trust proxy', 'loopback');
 app.use(cors({origin: (origin, done) => done(null, !origin || /^https?:\/\/localhost(:\d+)?$/.test(origin)), credentials: true}));
 app.use(express.json({limit:'8kb'}));
-app.use('/api', (req, res, next) => { if (!sameOrigin(req.headers.origin, req.headers.host)) { res.status(403).json({error:'origin denied'}); return; } next(); });
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!sameOrigin(req.headers.origin, req.headers.host)) { res.status(403).json({error:'origin denied'}); return; }
+  next();
+});
 app.get('/health', (_req, res) => res.json({ ok: true }));
 const authAttempts = new Map<string, {count:number; until:number}>();
 function limitAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
