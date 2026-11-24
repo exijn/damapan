@@ -258,13 +258,11 @@ function HelpModal({ onClose, backPenalty, practice }: { onClose: () => void; ba
     <div className="help-backdrop" role="presentation" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
       <section className="help-dialog" role="dialog" aria-modal="true" aria-label="조작법">
         <div className="help-heading"><h2>조작법</h2><button onClick={onClose} aria-label="조작법 닫기">×</button></div>
-        <h3 className="help-section-title">조준 모드</h3>
+        <h3 className="help-section-title">조준</h3>
         <div className="help-grid">{rows(CONTROL_MAP.aim)}</div>
-        <h3 className="help-section-title">카메라 모드</h3>
-        <div className="help-grid">{rows(CONTROL_MAP.camera)}</div>
         <h3 className="help-section-title">공통</h3>
         <div className="help-grid">{rows(CONTROL_MAP.common)}{practice && rows(CONTROL_MAP.practice)}</div>
-        <p className="help-note">마세 모드는 M으로 켭니다. 큐는 75°로 고정되며 조준·당점·파워를 평소처럼 조절합니다. 온라인 마세 샷에는 1% 천 파손 몰수패 이벤트가 적용됩니다.</p>
+        <p className="help-note">마세 모드는 M으로 켭니다. 큐는 75°로 고정되며 조준·당점·파워를 평소처럼 조절합니다.</p>
         {backPenalty && <p className="help-note">뒷빵: 4구에서 첫 유효 득점 전 상대 수구를 맞히는 빡마다 1점 감점됩니다.</p>}
         <button className="help-start" onClick={onClose}>경기 보기</button>
       </section>

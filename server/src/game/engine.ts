@@ -83,6 +83,15 @@ export class BilliardsEngine {
     }
   }
 
+  /** Room timeout: the stationary balls and every player's score stay unchanged. */
+  timeoutTurn(): boolean {
+    if (!this.canShoot() || this.practice) return false;
+    const name = this.getCurrentPlayer().config.name;
+    this.advanceTurn();
+    this.lastOutcome = { kind: 'miss', message: `${name} 시간 초과 · 다음 차례` };
+    return true;
+  }
+
   private finish(reason: MatchResult['reason'], winnerIndex: number): void {
     if (this.result) return;
     this.moving = false;

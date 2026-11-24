@@ -25,10 +25,10 @@ export function initialTravelGuide(cue: AimBall, balls: AimBall[], angle: number
   const hit = firstContact(cue, balls, angle, spec);
   const ballDistance = hit?.distance ?? Infinity;
   const distance = Math.min(maxDistance, railDistance, ballDistance);
-  if (distance < .015) return null;
+  if (distance <= spec.ballRadius + .005) return null;
   const first = ballDistance <= distance ? 'ball' : railDistance <= distance ? 'rail' : 'limit';
   return {
-    start: { x: cue.x + dx * Math.min(spec.ballRadius * .8, distance * .25), y: cue.y + dy * Math.min(spec.ballRadius * .8, distance * .25) },
+    start: { x: cue.x + dx * (spec.ballRadius + .002), y: cue.y + dy * (spec.ballRadius + .002) },
     end: { x: cue.x + dx * distance, y: cue.y + dy * distance },
     first,
   };

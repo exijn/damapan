@@ -1,5 +1,5 @@
 import { contactHint } from './contactHint';
-import { GameControls, isDirectionalKey, type StrokeMode } from './gameControls';
+import { GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -7,7 +7,7 @@ import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGu
 import type { ShotInput } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
 import type { CameraMode, HudSnapshot } from './BabylonCanvas';
-import { buildTableScene, fitTopCamera, moveFreeCamera, positionCue, resetFreeCamera, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
+import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
 
 interface Props {
   snapshot: RoomSnapshot;
@@ -22,14 +22,15 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
   const helpOpenRef = useRef(helpOpen);
   useEffect(() => { helpOpenRef.current = helpOpen; }, [helpOpen]);
   const snapshotRef = useRef(snapshot);
-  useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
+  const snapshotReceivedAt = useRef(0);
+  useEffect(() => { snapshotRef.current = snapshot; snapshotReceivedAt.current = Date.now(); }, [snapshot]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const spec = TABLE_SPECS[snapshot.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera, freeCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera } = buildTableScene(
       canvas,
       snapshotRef.current.balls.map((b) => b.id),
       spec,
@@ -40,6 +41,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
 
     const controls = new GameControls();
     let initialAimSet = false;
+    let previousTurnSessionId = snapshot.turnSessionId;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
 
@@ -51,29 +53,11 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     const onKeyDown = (e: KeyboardEvent) => {
       const action = controls.keyDown(e, helpOpenRef.current);
       if (action === 'shoot') {
-        if (isMyTurn() && !pendingShot) pendingShot = { at: performance.now(), ...controls.shotInput() };
+        if (isMyTurn() && !pendingShot) { pendingShot = { at: performance.now(), ...controls.shotInput() }; cameraMode = 'top'; scene.activeCamera = topCamera; }
       }
-      if (action === 'cycle') {
-        cameraMode = cameraMode === 'top' ? 'behind' : cameraMode === 'behind' ? 'free' : 'top';
-        topCamera.detachControl(); freeCamera.detachControl();
-        if (cameraMode === 'top') {
-          scene.activeCamera = topCamera;
-        } else if (cameraMode === 'behind') {
-          scene.activeCamera = behindCamera;
-        } else {
-          scene.activeCamera = freeCamera;
-          if (controls.mode === 'camera') freeCamera.attachControl(canvas, true);
-        }
-      }
-      if (action === 'mode' && controls.mode === 'camera' && cameraMode !== 'free') {
-        resetFreeCamera(freeCamera, spec);
-        cameraMode = 'free'; scene.activeCamera = freeCamera; freeCamera.attachControl(canvas, true);
-      }
-      if (action === 'mode' && controls.mode === 'aim') freeCamera.detachControl();
-      if (action === 'mode' && controls.mode === 'camera' && cameraMode === 'free') freeCamera.attachControl(canvas, true);
-      if (controls.mode === 'camera' && cameraMode !== 'free' && GameControls.ownsFocus(helpOpenRef.current) && isDirectionalKey(e.key)) {
-        resetFreeCamera(freeCamera, spec);
-        cameraMode = 'free'; scene.activeCamera = freeCamera; freeCamera.attachControl(canvas, true);
+      if (action === 'cycle' && isMyTurn() && !pendingShot) {
+        cameraMode = cameraMode === 'top' ? 'behind' : 'top';
+        scene.activeCamera = cameraMode === 'top' ? topCamera : behindCamera;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
@@ -84,6 +68,10 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
 
     babylonEngine.runRenderLoop(() => {
       const snap = snapshotRef.current;
+      if (snap.turnSessionId !== previousTurnSessionId || !isMyTurn()) {
+        previousTurnSessionId = snap.turnSessionId;
+        if (cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
+      }
 
       if (!initialAimSet && !snap.moving && snap.balls.length) {
         const cueId = snap.players[snap.turnIndex]?.cueBallId;
@@ -96,7 +84,6 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       if (pendingShot && !isMyTurn()) pendingShot = null;
       if (pendingShot && performance.now() - pendingShot.at >= 180) { onShoot(pendingShot); pendingShot = null; }
       controls.tick(GameControls.ownsFocus(helpOpenRef.current) && isMyTurn() && !pendingShot);
-      if (cameraMode === 'free' && controls.mode === 'camera' && GameControls.ownsFocus(helpOpenRef.current)) moveFreeCamera(freeCamera, controls.held, spec);
       controls.discard();
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
@@ -110,7 +97,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const canGuide = canShowInitialGuide({
         currentTurn: snap.turnSessionId === mySessionId && snap.phase === 'playing', stationary: !snap.moving,
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
-        aimMode: controls.mode === 'aim', normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
+        aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
       updateInitialGuide(aimGuide, canGuide && cueBallForDisplay ? initialTravelGuide(
         cueBallForDisplay, snap.balls, controls.aimAngle, spec,
@@ -132,7 +119,9 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const turnPlayer = snap.players[snap.turnIndex];
       const mine = turnPlayer?.sessionId === mySessionId;
       onHudUpdate({
-        aimHint: contactHint(cueBallForDisplay, snap.balls, controls.aimAngle, controls.spinSide, isMyTurn(), spec),
+        aimHint: contactHint(cueBallForDisplay, snap.balls, controls.aimAngle, canGuide, spec),
+        showAimPanel: canGuide,
+        turnRemainingSeconds: snap.deadlineAt === null ? null : Math.max(0, Math.ceil((snap.deadlineAt - snap.serverNow - (Date.now() - snapshotReceivedAt.current)) / 1000)),
         mode: snap.mode,
         turnName: turnPlayer ? `${turnPlayer.name}${mine ? ' (나)' : ' (상대)'}` : '',
         turnIndex: snap.turnIndex,
@@ -148,8 +137,6 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         spinTop: controls.spinTop,
         spinSide: controls.spinSide,
         elevation: controls.stroke === 'masse' ? 75*Math.PI/180 : 0,
-        controlMode: controls.mode,
-        inputMode: controls.mode,
         strokeMode: controls.stroke,
         backPenalty: snap.backPenalty,
         cameraMode,

@@ -107,6 +107,9 @@ body { background: #e3e3d7; }
 .hud-banner { font-size: 12px; padding: 6px 10px; background: #fffef9e8; }
 .hud-center-top { top: 9px; right: 16px; }
 .hud-mode-pill { background: #f8f7e9e8; }
+.turn-clock { display: inline-block; min-width: 3.4em; margin-right: 6px; padding: 4px 8px; border: 1px solid #465f55; border-radius: 4px; background: #f8f7e9; color: #173e36; font: 700 19px/1.1 ui-monospace, monospace; text-align: center; font-variant-numeric: tabular-nums; }
+.turn-clock.warning { color: #a22718; border-color: #bd624e; background: #fff0df; animation: timer-pulse .7s alternate infinite; }
+@keyframes timer-pulse { to { box-shadow: 0 0 0 3px #c8603433; } }
 .hud-outcome { animation: outcome-brief 2.5s ease-out forwards; box-shadow: 0 3px 16px #1e322529; }
 @keyframes outcome-brief { 0% {opacity: 0; transform: translateY(-5px)} 12%,72% {opacity: 1; transform: none} 100% {opacity: 0; transform: translateY(-4px)} }
 .hud-dock { margin-bottom: 13px; padding: 8px 14px; background: #f9f8eef0; box-shadow: 0 4px 15px #14291924; }

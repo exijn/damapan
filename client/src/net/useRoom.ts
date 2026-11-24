@@ -66,7 +66,7 @@ export function useRoom() {
   }, []);
 
   const createRoom = useCallback(
-    (name: string, backPenalty = false) => ensureSocket(() => send({ type: 'create', name, backPenalty })),
+    (name: string, backPenalty = false, turnSeconds = 40) => ensureSocket(() => send({ type: 'create', name, backPenalty, turnSeconds })),
     [ensureSocket, send],
   );
 
@@ -76,8 +76,8 @@ export function useRoom() {
   );
 
   const setConfig = useCallback(
-    (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number, backPenalty?: boolean) =>
-      send({ type: 'setConfig', mode, targetScores, finishCushionMins, capacity, backPenalty }),
+    (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number, backPenalty?: boolean, turnSeconds?: number) =>
+      send({ type: 'setConfig', mode, targetScores, finishCushionMins, capacity, backPenalty, turnSeconds }),
     [send],
   );
 

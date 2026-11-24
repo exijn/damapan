@@ -1,17 +1,19 @@
 import { contactHint, type ContactHint } from './contactHint';
-import { GameControls, isDirectionalKey, type ControlMode, type StrokeMode } from './gameControls';
+import { GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
 import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotOutcome } from '../game/types';
-import { buildTableScene, fitTopCamera, moveFreeCamera, positionCue, resetFreeCamera, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
+import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
 
-export type CameraMode = 'top' | 'behind' | 'free';
+export type CameraMode = 'top' | 'behind';
 
 export interface HudSnapshot {
   aimHint: ContactHint | null;
+  showAimPanel: boolean;
+  turnRemainingSeconds: number | null;
   mode: GameMode;
   turnName: string;
   playerNames: string[];
@@ -27,8 +29,6 @@ export interface HudSnapshot {
   spinTop: number;
   spinSide: number;
   elevation: number;
-  controlMode: ControlMode;
-  inputMode: ControlMode;
   strokeMode: StrokeMode;
   backPenalty: boolean;
   cameraMode: CameraMode;
@@ -54,7 +54,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
     if (!canvas) return;
 
     const spec = TABLE_SPECS[engine.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera, freeCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera } = buildTableScene(
       canvas,
       engine.balls.map((b) => b.id),
       spec,
@@ -72,29 +72,11 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
     const onKeyDown = (e: KeyboardEvent) => {
       const action = controls.keyDown(e, helpOpenRef.current);
       if (action === 'shoot') {
-        if (engine.canShoot() && !pendingShot) pendingShot = { at: performance.now(), ...controls.shotInput() };
+        if (engine.canShoot() && !pendingShot) { pendingShot = { at: performance.now(), ...controls.shotInput() }; cameraMode = 'top'; scene.activeCamera = topCamera; }
       }
-      if (action === 'cycle') {
-        cameraMode = cameraMode === 'top' ? 'behind' : cameraMode === 'behind' ? 'free' : 'top';
-        topCamera.detachControl(); freeCamera.detachControl();
-        if (cameraMode === 'top') {
-          scene.activeCamera = topCamera;
-        } else if (cameraMode === 'behind') {
-          scene.activeCamera = behindCamera;
-        } else {
-          scene.activeCamera = freeCamera;
-          if (controls.mode === 'camera') freeCamera.attachControl(canvas, true);
-        }
-      }
-      if (action === 'mode' && controls.mode === 'camera' && cameraMode !== 'free') {
-        resetFreeCamera(freeCamera, spec);
-        cameraMode = 'free'; scene.activeCamera = freeCamera; freeCamera.attachControl(canvas, true);
-      }
-      if (action === 'mode' && controls.mode === 'aim') freeCamera.detachControl();
-      if (action === 'mode' && controls.mode === 'camera' && cameraMode === 'free') freeCamera.attachControl(canvas, true);
-      if (controls.mode === 'camera' && cameraMode !== 'free' && GameControls.ownsFocus(helpOpenRef.current) && isDirectionalKey(e.key)) {
-        resetFreeCamera(freeCamera, spec);
-        cameraMode = 'free'; scene.activeCamera = freeCamera; freeCamera.attachControl(canvas, true);
+      if (action === 'cycle' && engine.canShoot() && !pendingShot) {
+        cameraMode = cameraMode === 'top' ? 'behind' : 'top';
+        scene.activeCamera = cameraMode === 'top' ? topCamera : behindCamera;
       }
       if (action === 'restart') onRestartRequest();
     };
@@ -122,8 +104,8 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
         pendingShot = null;
       }
       controls.tick(GameControls.ownsFocus(helpOpenRef.current) && engine.canShoot() && !pendingShot);
-      if (cameraMode === 'free' && controls.mode === 'camera' && GameControls.ownsFocus(helpOpenRef.current)) moveFreeCamera(freeCamera, controls.held, spec);
       controls.discard();
+      if (!engine.canShoot() && cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
 
       // fixed-step physics
       physicsAccumulator += dt;
@@ -146,7 +128,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
       const canGuide = canShowInitialGuide({
         currentTurn: engine.winnerIndex === null, stationary: engine.canShoot(),
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
-        aimMode: controls.mode === 'aim', normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
+        aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
       updateInitialGuide(aimGuide, canGuide ? initialTravelGuide(
         {id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y},
@@ -168,7 +150,9 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
       }
 
       onHudUpdate({
-        aimHint: contactHint({id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y}, engine.balls.map(b => ({id:b.id,x:b.pos.x,y:b.pos.y})), controls.aimAngle, controls.spinSide, engine.canShoot(), spec),
+        aimHint: contactHint({id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y}, engine.balls.map(b => ({id:b.id,x:b.pos.x,y:b.pos.y})), controls.aimAngle, canGuide, spec),
+        showAimPanel: canGuide,
+        turnRemainingSeconds: null,
         mode: engine.mode,
         turnName: currentPlayer.config.name,
         playerNames: engine.players.map(p => p.config.name),
@@ -184,8 +168,6 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
         spinTop: controls.spinTop,
         spinSide: controls.spinSide,
         elevation: controls.stroke === 'masse' ? 75*Math.PI/180 : 0,
-        controlMode: controls.mode,
-        inputMode: controls.mode,
         strokeMode: controls.stroke,
         backPenalty: engine.backPenalty,
         cameraMode,

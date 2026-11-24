@@ -16,13 +16,13 @@ global.HTMLElement = class HTMLElement {};
 const key = (name) => ({ key:name, repeat:false, ctrlKey:false, metaKey:false, altKey:false, preventDefault(){} });
 const renderEngine = new NullEngine(), scene = new Scene(renderEngine), cue = new TransformNode('cue',scene);
 const spec = TABLE_SPECS.threecushion;
-for (const camera of ['top','behind','free-rotated']) {
+for (const camera of ['top','behind']) {
   for (const [name,field,sign,axis] of [
     ['w','spinTop',1,'up'],['s','spinTop',-1,'down'],
     ['a','spinSide',-1,'left'],['d','spinSide',1,'right'],
   ]) for (const fine of [false,true]) {
     const controls = new GameControls();
-    controls.aimAngle = camera === 'free-rotated' ? 1.2 : camera === 'behind' ? -1.4 : .3;
+    controls.aimAngle = camera === 'behind' ? -1.4 : .3;
     if (fine) controls.keyDown(key('Shift'),false);
     controls.keyDown(key(name),false);
     controls.keyUp(key(name));controls.tick(true);controls.discard();
@@ -52,10 +52,9 @@ for (const camera of ['top','behind','free-rotated']) {
 }
 
 const cameraControls = new GameControls();
-cameraControls.keyDown(key('v'),false);
 const before=cameraControls.shotInput();
-for (const name of ['w','a','s','d']) { cameraControls.keyDown(key(name),false);cameraControls.keyUp(key(name));cameraControls.tick(true);cameraControls.discard(); }
-assert.deepEqual(cameraControls.shotInput(),before,'camera WASD must not change impact point');
+assert.equal(cameraControls.keyDown(key('c'),false),'cycle');
+assert.deepEqual(cameraControls.shotInput(),before,'camera preset must not change shot input');
 assert.match(JSON.stringify(CONTROL_MAP.aim),/당점/);
 
 const cueBall={id:'white',x:0,y:0};
@@ -82,4 +81,4 @@ const allowed={currentTurn:true,stationary:true,inputAvailable:true,aimMode:true
 assert.equal(canShowInitialGuide(allowed),true);
 for (const field of Object.keys(allowed)) assert.equal(canShowInitialGuide({...allowed,[field]:!allowed[field]}),false,`${field} hides guide`);
 scene.dispose();renderEngine.dispose();
-console.log('PASS: W/A/S/D marker, cue tip, client/server spin and cushion deflection, camera invariance, guide');
+console.log('PASS: W/A/S/D marker, cue tip, client/server spin and cushion deflection, preset invariance, guide');

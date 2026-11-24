@@ -110,6 +110,7 @@ wss.on('connection', (ws, req) => {
       if (typeof msg.name !== 'string') {send(ws, {type:'error', message:'invalid name'}); return;}
       const room = roomManager.createRoom();
       room.setInitialBackPenalty(msg.backPenalty === true);
+      room.setInitialTurnSeconds(msg.turnSeconds);
       joinedRoomId = room.roomId;
       room.join(sessionId, ws, msg.name, account);
       send(ws, { type: 'joined', roomId: room.roomId, sessionId });

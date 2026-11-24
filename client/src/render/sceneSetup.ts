@@ -1,10 +1,8 @@
 import {
   ArcRotateCamera,
   Color3,
-  Color4,
   Engine,
   HemisphericLight,
-  LinesMesh,
   Mesh,
   MeshBuilder,
   PointLight,
@@ -17,7 +15,6 @@ import {
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
 import type { InitialTravelGuide } from '../game/initialTravelGuide';
 import { cueTipPosition } from '../game/impactPoint';
-import { CONTROL_KEYS } from './gameControls';
 
 export const CUE_INDICATOR_LENGTH = 1.42;
 const RAIL_HEIGHT = .045;
@@ -49,11 +46,10 @@ export interface TableScene {
   scene: Scene;
   ballMeshes: Map<string, Mesh>;
   cueIndicator: TransformNode;
-  aimGuide: LinesMesh;
+  aimGuide: TransformNode;
   tearMesh: TransformNode;
   topCamera: ArcRotateCamera;
   behindCamera: UniversalCamera;
-  freeCamera: ArcRotateCamera;
 }
 
 const BALL_COLORS: Record<string, Color3> = {
@@ -98,13 +94,13 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   // --- table ---
   const isMedium = spec.width === TABLE_SPECS.fourball.width;
   const cloth = new StandardMaterial('cloth', scene);
-  cloth.diffuseColor = isMedium ? new Color3(.035, .33, .45) : new Color3(.045, .19, .47);
+  cloth.diffuseColor = isMedium ? new Color3(.045, .31, .19) : new Color3(.045, .19, .47);
   cloth.specularColor = new Color3(.018, .025, .035);
   const ground = MeshBuilder.CreateGround('table-cloth', { width: TABLE_WIDTH, height: TABLE_HEIGHT }, scene);
   ground.material = cloth;
 
   const cushionMat = new StandardMaterial('cushion-cloth', scene);
-  cushionMat.diffuseColor = isMedium ? new Color3(.024, .26, .37) : new Color3(.028, .15, .37);
+  cushionMat.diffuseColor = isMedium ? new Color3(.03, .24, .15) : new Color3(.028, .15, .37);
   cushionMat.specularColor = new Color3(.025, .035, .045);
   // The inner edge of each cushion is exactly the physics boundary. Its soft
   // rounded shoulder rises outside play, before the wooden rail begins.
@@ -262,12 +258,22 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   cuePart('butt-end-ring', 1.403, 1.410, .032, .032, new Color3(.54, .47, .33));
   cuePart('rubber-bumper', 1.410, CUE_INDICATOR_LENGTH, .032, .030, new Color3(.075, .073, .068));
 
-  const aimGuide = MeshBuilder.CreateLines('approximate-initial-path', {
-    points: [new Vector3(0, .007, 0), new Vector3(0, .007, 0)], updatable: true,
-    colors: [new Color4(.24, .52, .49, .42), new Color4(.24, .52, .49, .42)],
-  }, scene);
-  aimGuide.isPickable = false;
-  aimGuide.isVisible = false;
+  const aimGuide = new TransformNode('approximate-initial-path', scene);
+  for (const [name, width, color, alpha, y] of [
+    ['path-outline', .014, new Color3(.025, .07, .07), .7, 0],
+    ['path-center', .007, new Color3(.86, .91, .83), .82, .0015],
+  ] as const) {
+    const material = new StandardMaterial(`${name}-material`, scene);
+    material.emissiveColor = color;
+    material.disableLighting = true;
+    material.alpha = alpha;
+    const strip = MeshBuilder.CreateBox(name, {width: 1, height: .0007, depth: width}, scene);
+    strip.position.y = y;
+    strip.material = material;
+    strip.isPickable = false;
+    strip.parent = aimGuide;
+  }
+  aimGuide.setEnabled(false);
 
   // Visual only: a layered cloth split, never part of the physics meshes.
   const tearMesh = new TransformNode('cloth-tear', scene);
@@ -312,27 +318,18 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   behindCamera.minZ = 0.02;
   behindCamera.fov = 1.02;
 
-  const freeCamera = new ArcRotateCamera('free', 1.1, .72, spec.width + .70, Vector3.Zero(), scene);
-  freeCamera.lowerRadiusLimit = spec.width * .72;
-  freeCamera.upperRadiusLimit = spec.width * 1.75;
-  freeCamera.lowerBetaLimit = .18;
-  freeCamera.upperBetaLimit = 1.20;
-  freeCamera.minZ = .02;
-  freeCamera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
-
   scene.activeCamera = topCamera;
 
-  return { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera, freeCamera };
+  return { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera };
 }
 
-export function updateInitialGuide(mesh: LinesMesh, guide: InitialTravelGuide | null): void {
-  mesh.isVisible = guide !== null;
+export function updateInitialGuide(mesh: TransformNode, guide: InitialTravelGuide | null): void {
+  mesh.setEnabled(guide !== null);
   if (!guide) return;
-  MeshBuilder.CreateLines('approximate-initial-path', {
-    points: [new Vector3(guide.start.x, .007, guide.start.y), new Vector3(guide.end.x, .007, guide.end.y)],
-    instance: mesh,
-    colors: [new Color4(.24, .52, .49, .42), new Color4(.24, .52, .49, .42)],
-  });
+  const dx = guide.end.x - guide.start.x, dz = guide.end.y - guide.start.y;
+  mesh.position.set((guide.start.x + guide.end.x) / 2, .008, (guide.start.y + guide.end.y) / 2);
+  mesh.rotation.y = -Math.atan2(dz, dx);
+  mesh.scaling.x = Math.hypot(dx, dz);
 }
 
 export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;serial:number} | null, now: number, started: {serial:number;at:number}): void {
@@ -347,11 +344,6 @@ export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;s
   for (const mesh of root.getChildMeshes()) if (mesh.name === 'tear-spark') mesh.setEnabled(progress < .9);
 }
 
-export function resetFreeCamera(camera: ArcRotateCamera, spec: TableSpec): void {
-  camera.setTarget(Vector3.Zero());
-  camera.alpha = 1.1; camera.beta = .72; camera.radius = spec.width + .70;
-}
-
 export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: HTMLCanvasElement): void {
   const aspect = Math.max(.35, canvas.clientWidth / Math.max(1, canvas.clientHeight));
   const portrait = aspect < .9;
@@ -362,21 +354,6 @@ export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: H
   const horizontalRadius = (horizontalSize + .28) / (2 * Math.tan(camera.fov/2) * aspect);
   const verticalRadius = (verticalSize + .28) / (2 * Math.tan(camera.fov/2));
   camera.radius = Math.min(5.5, Math.max(base, horizontalRadius, verticalRadius));
-}
-
-export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: string): number; has(key: string): boolean}, spec: TableSpec): void {
-  const delta = (positive: string, negative: string) => input.seconds(positive) - input.seconds(negative);
-  const fine = input.has(CONTROL_KEYS.fine);
-  const alpha = camera.alpha + delta(CONTROL_KEYS.aimRight,CONTROL_KEYS.aimLeft) * (fine ? .18 : .9);
-  const vertical = delta(CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown);
-  const beta = Math.max(.18, Math.min(1.20, camera.beta + (fine ? 0 : vertical * .6)));
-  const radius = Math.max(spec.width*.72, Math.min(spec.width*1.75, camera.radius + (fine ? vertical * 1.2 : 0)));
-  const target = camera.target.clone();
-  target.x = Math.max(-spec.width*.42, Math.min(spec.width*.42, target.x + delta(CONTROL_KEYS.tipRight,CONTROL_KEYS.tipLeft)*.5));
-  target.z = Math.max(-spec.height*.42, Math.min(spec.height*.42, target.z + delta(CONTROL_KEYS.tipDown,CONTROL_KEYS.tipUp)*.5));
-  // Babylon setTarget can recompute orbit angles and radius from the old position.
-  camera.setTarget(target);
-  camera.alpha = alpha; camera.beta = beta; camera.radius = radius;
 }
 
 export function cueRailClearance(x: number, z: number, angle: number, top: number, side: number, radius: number, spec: TableSpec): number {

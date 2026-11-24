@@ -7,8 +7,8 @@ export interface ContactHint {
   offset: number;
 }
 
-export function contactHint(cue: AimBall | undefined, balls: AimBall[], angle: number, sideSpin: number, enabled: boolean, spec: TableSpec): ContactHint | null {
-  if (!enabled || !cue || Math.abs(sideSpin) > 0.01) return null;
+export function contactHint(cue: AimBall | undefined, balls: AimBall[], angle: number, enabled: boolean, spec: TableSpec): ContactHint | null {
+  if (!enabled || !cue) return null;
   const hit = firstContact(cue, balls, angle, spec);
   if (!hit) return null;
   return { target: hit.id === 'white' || hit.id === 'yellow' ? hit.id : 'red', offset: hit.offset };

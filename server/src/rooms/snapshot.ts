@@ -18,6 +18,9 @@ export interface RoomSnapshot {
   phase: 'lobby' | 'playing' | 'finished';
   mode: GameMode;
   backPenalty: boolean;
+  turnSeconds: number;
+  deadlineAt: number | null;
+  serverNow: number;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
   turnIndex: number;
@@ -58,6 +61,8 @@ export function buildSnapshot(
   rematchReady: string[] = [],
   matchId: string | null = null,
   backPenalty = false,
+  turnSeconds = 40,
+  deadlineAt: number | null = null,
 ): RoomSnapshot {
   return {
     roomId,
@@ -65,6 +70,9 @@ export function buildSnapshot(
     phase,
     mode,
     backPenalty,
+    turnSeconds,
+    deadlineAt,
+    serverNow: Date.now(),
     hostSessionId,
     lobbyPlayers,
     turnIndex: engine ? engine.turnIndex : 0,

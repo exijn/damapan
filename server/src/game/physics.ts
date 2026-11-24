@@ -1,8 +1,7 @@
 import {
   BALL_RESTITUTION,
   CUSHION_RESTITUTION,
-  CUSHION_SPIN_DEFLECTION,
-  CUSHION_SPIN_LOSS,
+  CUSHION_FRICTION,
   ROLLING_FRICTION,
   STOP_SPEED_EPS,
 } from './constants';
@@ -37,6 +36,20 @@ export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecush
 
 export function isMoving(balls: Ball[]): boolean {
   return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS || Math.abs(b.angular.y) >= 0.01);
+}
+
+function cushionContact(ball: Ball, axis: 'x' | 'y', sign: -1 | 1): void {
+  const normalSpeed = Math.abs(ball.vel[axis]);
+  ball.vel[axis] = -ball.vel[axis] * CUSHION_RESTITUTION;
+  // Friction at the cushion nose opposes contact slip. A grazing touch cannot
+  // transfer more tangential momentum than its normal impulse allows.
+  const tangent = axis === 'x' ? 'y' : 'x';
+  const slip = ball.vel[tangent] + (axis === 'x' ? -sign : sign) * ball.angular.y * ball.radius;
+  const cap = CUSHION_FRICTION * (1 + CUSHION_RESTITUTION) * normalSpeed;
+  const impulse = Math.max(-cap, Math.min(cap, -slip / 3.5));
+  ball.vel[tangent] += impulse;
+  ball.angular.y += (axis === 'x' ? -sign : sign) * 2.5 * impulse / ball.radius;
+  ball.state = 'sliding';
 }
 
 /** Advance the whole table by one fixed timestep. Appends any collision events to `events`. */
@@ -87,28 +100,20 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
     const bounds = ballBounds(spec, ball.radius);
     if (ball.pos.x < bounds.minX) {
       ball.pos.x = bounds.minX;
-      ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
-      ball.vel.y -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
-      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
+      cushionContact(ball, 'x', -1);
       events.push({ type: 'cushion', ball: ball.id, rail: 'left', t: elapsed });
     } else if (ball.pos.x > bounds.maxX) {
       ball.pos.x = bounds.maxX;
-      ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
-      ball.vel.y += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
-      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
+      cushionContact(ball, 'x', 1);
       events.push({ type: 'cushion', ball: ball.id, rail: 'right', t: elapsed });
     }
     if (ball.pos.y < bounds.minY) {
       ball.pos.y = bounds.minY;
-      ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
-      ball.vel.x += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
-      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
+      cushionContact(ball, 'y', -1);
       events.push({ type: 'cushion', ball: ball.id, rail: 'top', t: elapsed });
     } else if (ball.pos.y > bounds.maxY) {
       ball.pos.y = bounds.maxY;
-      ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
-      ball.vel.x -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
-      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
+      cushionContact(ball, 'y', 1);
       events.push({ type: 'cushion', ball: ball.id, rail: 'bottom', t: elapsed });
     }
   }

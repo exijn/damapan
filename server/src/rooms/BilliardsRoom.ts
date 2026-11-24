@@ -9,6 +9,7 @@ import { buildSnapshot, type LobbyPlayer } from './snapshot';
 const TICK_MS = 1000 / 30;
 const PHYSICS_SUBSTEP = 1 / 240;
 const MAX_SUBSTEPS_PER_TICK = 16;
+export const TURN_SECOND_OPTIONS = [30, 40, 60, 90, 120, 180] as const;
 
 interface Conn {
   sessionId: string;
@@ -21,6 +22,9 @@ export class BilliardsRoom {
   private capacity = 2;
   private mode: GameMode = 'fourball';
   private backPenalty = false;
+  private turnSeconds = 40;
+  private deadlineAt: number | null = null;
+  private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private hostSessionId: string | null = null;
   private lobbyPlayers: LobbyPlayer[] = [];
   private sessionIds: string[] | null = null;
@@ -52,6 +56,31 @@ export class BilliardsRoom {
   get hasConnections(): boolean { return this.conns.length > 0; }
 
   setInitialBackPenalty(enabled: boolean): void { if (!this.lobbyPlayers.length) this.backPenalty = enabled; }
+  setInitialTurnSeconds(seconds: number | undefined): void {
+    if (!this.lobbyPlayers.length && TURN_SECOND_OPTIONS.some(option => option === seconds)) this.turnSeconds = seconds!;
+  }
+
+  private clearDeadline(): void {
+    if (this.turnTimer) clearTimeout(this.turnTimer);
+    this.turnTimer = null;
+    this.deadlineAt = null;
+  }
+
+  private startDeadline(): void {
+    this.clearDeadline();
+    if (this.phase !== 'playing' || !this.engine?.canShoot()) return;
+    this.deadlineAt = Date.now() + this.turnSeconds * 1000;
+    this.turnTimer = setTimeout(() => this.expireTurn(), this.turnSeconds * 1000);
+    this.turnTimer.unref();
+  }
+
+  private expireTurn(): void {
+    if (this.deadlineAt === null || Date.now() < this.deadlineAt || this.phase !== 'playing') return;
+    this.clearDeadline();
+    if (!this.engine?.timeoutTurn()) return;
+    this.startDeadline();
+    this.broadcastSnapshot();
+  }
 
   hasConnection(sessionId: string, ws: WebSocket): boolean {
     return this.conns.some(conn => conn.sessionId === sessionId && conn.ws === ws);
@@ -118,16 +147,18 @@ export class BilliardsRoom {
         if (this.phase !== 'playing' || !this.engine) return;
         const activeConnected = this.sessionIds?.some((id, i) => !this.engine!.players[i].forfeited && this.lobbyPlayers.find(player => player.sessionId === id)?.connected);
         if (!activeConnected) {
-          this.stopSimLoop(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
+          this.stopSimLoop(); this.clearDeadline(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
           this.lobbyPlayers = []; this.hostSessionId = null; this.rematchReady.clear(); this.processedShots.clear();
           for (const pending of this.disconnectTimers.values()) clearTimeout(pending);
           this.disconnectTimers.clear();
           return; // An abandoned match has no winner and no account record.
         }
         const index = this.sessionIds?.indexOf(sessionId) ?? -1;
+        const previousTurn = this.engine.turnIndex;
         if (this.engine && index >= 0) this.engine.forfeitPlayer(index, 'quit');
         if (!this.engine?.moving) this.stopSimLoop();
         this.finalizeResult();
+        if (this.phase === 'playing' && !this.engine?.moving && (this.deadlineAt === null || this.engine.turnIndex !== previousTurn)) this.startDeadline();
         this.broadcastSnapshot();
       }, this.disconnectGraceMs);
       timer.unref();
@@ -147,10 +178,12 @@ export class BilliardsRoom {
         if (![2,3,4].includes(capacity) || capacity < this.lobbyPlayers.length) return;
         if (!Array.isArray(msg.targetScores) || !Array.isArray(msg.finishCushionMins)) return;
         if (this.lobbyPlayers.some((_,i) => !Number.isInteger(msg.targetScores[i]) || msg.targetScores[i] < 1 || msg.targetScores[i] > 50 || !Number.isInteger(msg.finishCushionMins[i]) || msg.finishCushionMins[i] < 0 || msg.finishCushionMins[i] > 3)) return;
+        if (msg.turnSeconds !== undefined && !TURN_SECOND_OPTIONS.some(option => option === msg.turnSeconds)) return;
         this.capacity = capacity;
         this.lobbyPlayers.forEach(p => { p.ready = false; });
         this.mode = msg.mode;
         this.backPenalty = msg.mode === 'fourball' && msg.backPenalty === true;
+        if (msg.turnSeconds !== undefined) this.turnSeconds = msg.turnSeconds;
         this.lobbyPlayers.forEach((p, i) => {
           p.targetScoreDraft = msg.targetScores[i] ?? p.targetScoreDraft;
           p.finishCushionMinDraft = msg.finishCushionMins[i] ?? p.finishCushionMinDraft;
@@ -173,16 +206,20 @@ export class BilliardsRoom {
         const shooterSessionId = this.sessionIds[this.engine.turnIndex];
         if (sessionId !== shooterSessionId) return;
         if (!this.engine.canShoot()) return;
+        if (this.deadlineAt === null) return;
+        if (Date.now() >= this.deadlineAt) { this.expireTurn(); return; }
         if (!msg.input || ![msg.input.angleRad,msg.input.power,msg.input.spinTop,msg.input.spinSide].every(Number.isFinite)) return;
         if (msg.input.power < .05 || msg.input.power > 1 || Math.abs(msg.input.spinTop) > 1 || Math.abs(msg.input.spinSide) > 1 || (msg.input.mode !== undefined && !['normal','masse'].includes(msg.input.mode))) return;
         if (typeof msg.shotId !== 'string' || !msg.shotId || msg.shotId.length > 80) return;
         const id = `${sessionId}:${msg.shotId}`;
         if (this.processedShots.has(id)) return;
         this.processedShots.add(id);
+        this.clearDeadline();
         const tear = BilliardsEngine.isDigShot(msg.input) && this.random() < .01;
         const ok = this.engine.shoot(msg.input, tear);
         if (ok && this.engine.moving) this.startSimLoop();
         this.finalizeResult();
+        if (this.phase === 'playing' && !this.engine.moving) this.startDeadline();
         this.broadcastSnapshot();
         return;
       }
@@ -205,7 +242,7 @@ export class BilliardsRoom {
       }
       case 'returnLobby': {
         if (this.phase !== 'finished' || sessionId !== this.hostSessionId) return;
-        this.stopSimLoop(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
+        this.stopSimLoop(); this.clearDeadline(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
         this.rematchReady.clear(); this.processedShots.clear();
         this.lobbyPlayers = this.lobbyPlayers.filter(player => player.connected);
         this.lobbyPlayers.forEach(p => p.ready = false);
@@ -235,7 +272,9 @@ export class BilliardsRoom {
       this.backPenalty,
     );
     this.phase = 'playing';
+    this.clearDeadline();
     if (this.engine.moving) this.startSimLoop();
+    else this.startDeadline();
     this.broadcastSnapshot();
   }
 
@@ -254,6 +293,7 @@ export class BilliardsRoom {
       if (!this.engine.moving) {
         this.stopSimLoop();
         this.finalizeResult();
+        if (this.phase === 'playing') this.startDeadline();
         this.broadcastSnapshot();
       }
     }, TICK_MS);
@@ -269,6 +309,7 @@ export class BilliardsRoom {
   private finalizeResult(): void {
     if (!this.engine?.result || !this.matchId || this.recordedMatchId === this.matchId) return;
     this.phase = 'finished';
+    this.clearDeadline();
     this.engine.moving = false;
     this.stopSimLoop();
     const result = this.engine.result;
@@ -304,7 +345,7 @@ export class BilliardsRoom {
   }
 
   private broadcastSnapshot(): void {
-    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady], this.matchId, this.backPenalty);
+    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady], this.matchId, this.backPenalty, this.turnSeconds, this.deadlineAt);
     const payload: ServerMessage = { type: 'snapshot', data: snap };
     const raw = JSON.stringify(payload);
     for (const c of this.conns) {

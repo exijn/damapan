@@ -38,6 +38,7 @@ const setup = count => {
  room.handleMessage(ids[0],{type:'setConfig',mode:'fourball',targetScores:Array(count).fill(15),finishCushionMins:Array(count).fill(1),capacity:count});
  ids.forEach(id=>room.handleMessage(id,{type:'ready',ready:true}));
  assert.equal(room.phase,'playing');
+ room.startDeadline();
  return {room,ids,sockets,draws:()=>draws};
 };
 

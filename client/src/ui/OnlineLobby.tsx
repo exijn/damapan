@@ -8,9 +8,9 @@ interface Props {
   sessionId: string | null;
   error: string | null;
   connecting: boolean;
-  onCreate: (name: string, backPenalty?: boolean) => void;
+  onCreate: (name: string, backPenalty?: boolean, turnSeconds?: number) => void;
   onJoin: (roomId: string, name: string) => void;
-  onSetConfig: (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number, backPenalty?: boolean) => void;
+  onSetConfig: (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number, backPenalty?: boolean, turnSeconds?: number) => void;
   onReady: (ready: boolean) => void;
   onBack: () => void;
 }
@@ -21,6 +21,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
   const [roomIdInput, setRoomIdInput] = useState(initialRoomId);
   const [copied, setCopied] = useState(false);
   const [backPenalty, setBackPenalty] = useState(false);
+  const [turnSeconds, setTurnSeconds] = useState(40);
 
   // not yet in a room: show create/join form
   if (!snapshot) {
@@ -44,9 +45,12 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
           )}
 
           <div className="setup-section">
+            <label>차례 제한 시간 <select value={turnSeconds} onChange={e => setTurnSeconds(Number(e.target.value))}>
+              {[30,40,60,90,120,180].map(n => <option key={n} value={n}>{n < 60 ? `${n}초` : `${Math.floor(n/60)}분${n % 60 ? ' 30초' : ''}`}</option>)}
+            </select></label>
             <label className="room-option"><input type="checkbox" checked={backPenalty} onChange={e => setBackPenalty(e.target.checked)} /> 뒷빵</label>
             <p className="setup-note">4구에서 첫 유효 득점 전 상대 수구를 맞히는 빡마다 자기 점수가 1점 줄어듭니다.</p>
-            <button className="start-btn" disabled={connecting || !name.trim()} onClick={() => onCreate(name.trim(), backPenalty)}>
+            <button className="start-btn" disabled={connecting || !name.trim()} onClick={() => onCreate(name.trim(), backPenalty, turnSeconds)}>
               {connecting ? '연결 중...' : '새 방 만들기 (비공개)'}
             </button>
           </div>
@@ -100,6 +104,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
               <div className="code">{snapshot.roomId}</div>
             </div>
           </div>
+          <p className="setup-note">차례 제한 {snapshot.turnSeconds}초 · 시간이 끝나면 공과 점수는 그대로 두고 다음 사람 차례입니다.</p>
 
           <div className="setup-section">
             <button
@@ -166,6 +171,9 @@ function HostConfig({ snapshot, onSetConfig }: { snapshot: RoomSnapshot; onSetCo
   const cushions = snapshot.lobbyPlayers.map(p => p.finishCushionMinDraft);
   return <div className="setup-section">
     <div className="config-divider">방장 설정 · 변경하면 준비가 해제됩니다</div>
+    <label>차례 제한 시간 <select value={snapshot.turnSeconds} onChange={e => onSetConfig(snapshot.mode, targets, cushions, snapshot.capacity, snapshot.backPenalty, Number(e.target.value))}>
+      {[30,40,60,90,120,180].map(n => <option key={n} value={n}>{n < 60 ? `${n}초` : `${Math.floor(n/60)}분${n % 60 ? ' 30초' : ''}`}</option>)}
+    </select></label>
     <label>정원 <select value={snapshot.capacity} onChange={e => onSetConfig(snapshot.mode, targets, cushions, Number(e.target.value), snapshot.backPenalty)}>
       {[2,3,4].map(n => <option key={n} value={n} disabled={n < snapshot.lobbyPlayers.length}>{n}명</option>)}
     </select></label>

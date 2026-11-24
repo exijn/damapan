@@ -12,7 +12,6 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
   };
 
   const showCushionCounter = snap.moving && (snap.mode === 'threecushion' || snap.reachedTarget[snap.turnIndex]);
-  const inCameraMode = snap.inputMode === 'camera';
 
   return (
     <div className="hud">
@@ -23,6 +22,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
           </div>
 
           <div className="hud-center-top">
+            {snap.turnRemainingSeconds !== null && <div className={`turn-clock ${snap.turnRemainingSeconds <= 10 ? 'warning' : ''}`} aria-label={`남은 시간 ${snap.turnRemainingSeconds}초`}>{Math.floor(snap.turnRemainingSeconds / 60)}:{String(snap.turnRemainingSeconds % 60).padStart(2, '0')}</div>}
             <div className="hud-mode-pill">{snap.mode === 'fourball' ? '4구' : '3구 · 쓰리쿠션'}</div>
             {snap.backPenalty && <div className="hud-mode-pill">뒷빵 켜짐</div>}
             {showCushionCounter && (
@@ -57,7 +57,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
         </div>
       </div>
 
-      {snap.aimHint && <div className="contact-panel" aria-label="첫 충돌 두께 보조">
+      {snap.showAimPanel && <div className="contact-panel" aria-label="첫 충돌 두께 보조">
         <div className="contact-panel-title">첫 충돌</div>
         {snap.aimHint ? (
           <>
@@ -68,19 +68,11 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
             </svg>
             <div className="contact-panel-caption">{snap.aimHint.target === 'red' ? '빨간 공' : snap.aimHint.target === 'white' ? '흰 공' : '노란 공'}</div>
           </>
-        ) : null}
-        <div className="contact-panel-note">첫 쿠션 전 직선 기준 · 횡회전 제외</div>
+        ) : <div className="contact-panel-caption">첫 접촉 없음</div>}
+        <div className="contact-panel-note">첫 쿠션 전 초기 방향 기준 · 회전 이후 경로 제외</div>
       </div>}
       <div className="hud-dock">
         <div className="hud-dock-row">
-          {snap.inputMode && (
-            <div className={`hud-camera-pill hud-input-mode-pill ${inCameraMode ? 'camera' : 'aim'}`}>
-              {inCameraMode ? '카메라 모드' : '조준 모드'} · V
-            </div>
-          )}
-
-          {!inCameraMode && (
-            <>
               <div className="hud-power">
                 <span className="hud-field-label">파워</span>
                 <div className="bar">
@@ -98,11 +90,9 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
                 </div>
               </div>
 
-              {snap.strokeMode === 'masse' && <div className="hud-camera-pill dig-warning">마세 · 큐 75° · 천 파손 1%</div>}
-            </>
-          )}
+              {snap.strokeMode === 'masse' && <div className="hud-camera-pill dig-warning">마세 · 큐 75°</div>}
 
-          <div className="hud-camera-pill">{snap.cameraMode === 'top' ? '탑뷰' : snap.cameraMode === 'behind' ? '수구 뒤' : '자유 시점'} · C</div>
+          <div className="hud-camera-pill">{snap.cameraMode === 'top' ? '탑뷰' : '수구 뒤'} · C</div>
         </div>
       </div>
     </div>

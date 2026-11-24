@@ -17,6 +17,9 @@ export interface RoomSnapshot {
   phase: 'lobby' | 'playing' | 'finished';
   mode: GameMode;
   backPenalty: boolean;
+  turnSeconds: number;
+  deadlineAt: number | null;
+  serverNow: number;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
   turnIndex: number;
