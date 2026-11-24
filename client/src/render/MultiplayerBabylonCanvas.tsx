@@ -35,7 +35,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       snapshotRef.current.balls.map((b) => b.id),
     );
 
-    let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number } | null = null;
+    let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number; elevation: number } | null = null;
     let cameraMode: CameraMode = 'top';
 
     const keys = new HeldKeys();
@@ -43,6 +43,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     let power = 0.55;
     let spinTop = 0;
     let spinSide = 0;
+    let elevation = 0;
 
     const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -56,7 +57,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
       keys.add(e.key);
       if (e.key === ' ' && !e.repeat) {
-        if (isMyTurn() && !pendingShot) pendingShot = { at: performance.now(), angleRad: aimAngle, power, spinTop, spinSide };
+        if (isMyTurn() && !pendingShot) pendingShot = { at: performance.now(), angleRad: aimAngle, power, spinTop, spinSide, elevation };
       }
       if ((e.key === 'c' || e.key === 'C') && !e.repeat) {
         cameraMode = cameraMode === 'top' ? 'behind' : 'top';
@@ -98,6 +99,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         spinTop = clamp(spinTop - SPIN_SPEED * (keys.seconds('s') + keys.seconds('S')), -1, 1);
         spinSide = clamp(spinSide + SPIN_SPEED * (keys.seconds('d') + keys.seconds('D')), -1, 1);
         spinSide = clamp(spinSide - SPIN_SPEED * (keys.seconds('a') + keys.seconds('A')), -1, 1);
+        elevation = clamp(elevation + 0.25 * (keys.seconds('e') + keys.seconds('E')) - 0.25 * (keys.seconds('q') + keys.seconds('Q')), 0, 0.35);
       }
 
       keys.discard();
@@ -114,11 +116,12 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         cueIndicator.setEnabled(true);
         const dirX = Math.cos(aimAngle);
         const dirY = Math.sin(aimAngle);
-        const stroke = pendingShot ? Math.sin(Math.min(1, (performance.now() - pendingShot.at) / 180) * Math.PI) * 0.10 : 0;
+        const progress = pendingShot ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
+        const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : 0;
         const offset = BALL_RADIUS + CUE_INDICATOR_LENGTH / 2 + 0.01 + stroke;
-        cueIndicator.position.set(cueBallForDisplay.x - dirX * offset, BALL_RADIUS, cueBallForDisplay.y - dirY * offset);
+        cueIndicator.position.set(cueBallForDisplay.x - dirX * offset - dirY * spinSide * BALL_RADIUS * .35, BALL_RADIUS + spinTop*BALL_RADIUS*.35 + CUE_INDICATOR_LENGTH*Math.sin(elevation)/2, cueBallForDisplay.y - dirY * offset + dirX * spinSide * BALL_RADIUS * .35);
         cueIndicator.rotation.y = -aimAngle;
-        cueIndicator.rotation.z = Math.PI / 2;
+        cueIndicator.rotation.z = Math.PI / 2 - elevation;
       } else {
         cueIndicator.setEnabled(false);
       }
@@ -143,6 +146,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         power,
         spinTop,
         spinSide,
+        elevation,
         cameraMode,
         moving: snap.moving,
         winnerName: snap.winnerIndex !== null ? (snap.players[snap.winnerIndex]?.name ?? null) : null,

@@ -22,6 +22,7 @@ export interface ShotInput {
   power: number; // 0..1
   spinTop: number; // -1..1 (draw .. follow)
   spinSide: number; // -1..1 (left .. right english)
+  elevation?: number; // cue tilt radians, 0..0.35
 }
 
 export type ShotOutcome =

@@ -93,7 +93,14 @@ export class BilliardsEngine {
     const cue = this.getBall(this.getCurrentPlayer().cueBallId);
     const dir = fromAngle(input.angleRad);
     const speed = Math.max(0.05, Math.min(1, input.power)) * MAX_SHOT_SPEED;
-    cue.vel = scale(dir, speed);
+    const elevation = Math.max(0, Math.min(0.35, input.elevation ?? 0));
+    cue.vel = scale(dir, speed * Math.cos(elevation));
+    cue.angular = {
+      x: -dir.y*speed/cue.radius * (1 + input.spinTop*0.7) + dir.y*speed/cue.radius*elevation*0.5,
+      y: input.spinSide*speed/cue.radius*0.45,
+      z: dir.x*speed/cue.radius * (1 + input.spinTop*0.7) - dir.x*speed/cue.radius*elevation*0.5,
+    };
+    cue.state = 'sliding';
     cue.spin = { top: Math.max(-1, Math.min(1, input.spinTop)), side: Math.max(-1, Math.min(1, input.spinSide)) };
     this.events = [];
     this.elapsed = 0;

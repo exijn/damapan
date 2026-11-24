@@ -1,0 +1,39 @@
+const assert = require('node:assert/strict');
+const { BilliardsEngine } = require('./dist/game/engine');
+const { createBall, stepPhysics, isMoving } = require('./dist/game/physics');
+const cases = [
+  ['center-soft', .15, 0, 0, 0], ['center-medium', .5, 0, 0, 0], ['center-hard', .9, 0, 0, 0],
+  ['follow', .5, .65, 0, 0], ['draw', .5, -.65, 0, 0],
+  ['left-cushion', .6, 0, -.6, 0], ['right-cushion', .6, 0, .6, 0],
+  ['raised-cue', .5, -.4, 0, .25],
+];
+for (const [name, power, spinTop, spinSide, elevation] of cases) {
+  const e = new BilliardsEngine('threecushion', {name:'solo',targetScore:50,finishCushionMin:0});
+  for(let i=0;i<20000 && e.moving;i++) e.step(1/240);
+  e.balls = [createBall('white',{x:-1,y:0})];
+  assert.equal(e.shoot({angleRad:0,power,spinTop,spinSide,elevation}),true);
+  let travel=0, peakDelta=0, previous=Math.hypot(...Object.values(e.balls[0].vel)), steps=0;
+  const first=Math.hypot(...Object.values(e.balls[0].vel));
+  while(e.moving && steps<10000) {
+    const old={...e.balls[0].pos}; e.step(1/240); steps++;
+    const b=e.balls[0],speed=Math.hypot(b.vel.x,b.vel.y);
+    travel+=Math.hypot(b.pos.x-old.x,b.pos.y-old.y);
+    if(b.pos.x > 1.3 || b.pos.x < -1.3 || Math.abs(b.pos.y)>.6) previous=speed;
+    else peakDelta=Math.max(peakDelta,Math.abs(speed-previous));
+    previous=speed;
+  }
+  assert.ok(!e.moving && steps<10000);
+  assert.ok(Number.isFinite(travel));
+  console.log(`${name}: first=${first.toFixed(3)} m/s travel=${travel.toFixed(3)} m stop=(${e.balls[0].pos.x.toFixed(3)},${e.balls[0].pos.y.toFixed(3)}) peak-step-change=${peakDelta.toFixed(3)} m/s`);
+}
+// A free ball with zero topspin starts in rolling state; no speed cliff at the old threshold.
+const b=createBall('white',{x:0,y:0}); b.vel.x=.12; b.angular.z=b.vel.x/b.radius; b.state='rolling';
+let last=.12;
+for(let i=0;i<100;i++) {stepPhysics([b],1/240,i/240,[]); const now=Math.hypot(b.vel.x,b.vel.y); assert.ok(now<=last+1e-9 && last-now<.003);last=now;if(!isMoving([b]))break;}
+console.log('PASS: shot cases settle and low-speed rolling has no abrupt speed drop');
+// A spinning cue ball can reverse after losing its forward speed; it must not stop on speed alone.
+const draw=createBall('white',{x:0,y:0}); draw.vel.x=.005; draw.angular.z=-8; draw.state='sliding';
+let reversed=false;
+for(let i=0;i<100;i++) { stepPhysics([draw],1/240,i/240,[]); if(draw.vel.x<0) {reversed=true;break;} }
+assert.ok(reversed,'backspin survives the momentary zero forward speed');
+console.log('PASS: backspin can reverse through zero forward speed');

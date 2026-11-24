@@ -1,21 +1,17 @@
 import {
   BALL_RADIUS,
   BALL_RESTITUTION,
-  COLLISION_SPIN_TRANSFER,
   CUSHION_RESTITUTION,
   CUSHION_SPIN_DEFLECTION,
   CUSHION_SPIN_LOSS,
-  FOLLOW_DRAW_ACCEL,
   PLAY_MAX_X,
   PLAY_MAX_Y,
   PLAY_MIN_X,
   PLAY_MIN_Y,
   ROLLING_FRICTION,
-  SIDE_SPIN_CURVE,
-  SPIN_DECAY,
   STOP_SPEED_EPS,
 } from './constants';
-import { add, length, normalize, scale, sub, type Vec2 } from './vec2';
+import { add, length, scale, sub, type Vec2 } from './vec2';
 
 export interface Spin {
   /** +1 = full top spin (follow), -1 = full back spin (draw) */
@@ -31,6 +27,8 @@ export interface Ball {
   spin: Spin;
   radius: number;
   orientation: [number, number, number, number];
+  angular: { x: number; y: number; z: number };
+  state: 'stationary' | 'sliding' | 'rolling';
 }
 
 export type PhysicsEvent =
@@ -38,65 +36,52 @@ export type PhysicsEvent =
   | { type: 'cushion'; ball: string; rail: 'left' | 'right' | 'top' | 'bottom'; t: number };
 
 export function createBall(id: string, pos: Vec2): Ball {
-  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius: BALL_RADIUS, orientation: [0, 0, 0, 1] };
+  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius: BALL_RADIUS, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary' };
 }
 
 export function isMoving(balls: Ball[]): boolean {
-  return balls.some((b) => length(b.vel) > STOP_SPEED_EPS);
+  return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS);
 }
 
 /** Advance the whole table by one fixed timestep. Appends any collision events to `events`. */
 export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: PhysicsEvent[]): void {
   for (const ball of balls) {
+    const r = ball.radius;
+    const slip = {x: ball.vel.x - ball.angular.z*r, y: ball.vel.y + ball.angular.x*r};
+    const slipSpeed = length(slip);
     const speed = length(ball.vel);
-    if (speed <= STOP_SPEED_EPS) {
-      ball.vel = { x: 0, y: 0 };
-      ball.spin.top = 0;
-      ball.spin.side = 0;
-      continue;
+    if (slipSpeed > 0.025) {
+      ball.state = 'sliding';
+      const decel = Math.min(slipSpeed / (3.5*dt), 1.8);
+      const fx = -slip.x / slipSpeed * decel;
+      const fy = -slip.y / slipSpeed * decel;
+      ball.vel.x += fx*dt; ball.vel.y += fy*dt;
+      ball.angular.x += 2.5*fy/r*dt;
+      ball.angular.z -= 2.5*fx/r*dt;
+    } else if (speed > STOP_SPEED_EPS) {
+      ball.state = 'rolling';
+      const next = Math.max(0, speed - ROLLING_FRICTION*dt);
+      ball.vel = scale(ball.vel, next / speed);
+      ball.angular.x = -ball.vel.y/r;
+      ball.angular.z = ball.vel.x/r;
+    } else {
+      ball.state = 'stationary';
+      ball.vel = {x:0,y:0};
+      ball.angular.x = 0; ball.angular.z = 0;
     }
-
-    // Derived angular velocity: rolling v/r plus the existing normalized spin model.
-    // This orientation is observational and never feeds back into collision/scoring.
-    const wx = ball.vel.y / ball.radius * (1 + ball.spin.top);
-    const wy = ball.spin.side * speed / ball.radius;
-    const wz = -ball.vel.x / ball.radius * (1 + ball.spin.top);
-    const magnitude = Math.hypot(wx, wy, wz);
+    ball.angular.y *= Math.exp(-3*dt);
+    if (Math.abs(ball.angular.y) < 0.01) ball.angular.y = 0;
+    const wx = ball.angular.x, wy = ball.angular.y, wz = ball.angular.z;
+    const magnitude = Math.hypot(wx,wy,wz);
     if (magnitude > 0) {
-      const half = magnitude * dt / 2, k = Math.sin(half) / magnitude;
-      const a = wx*k, b = wy*k, c = wz*k, d = Math.cos(half);
-      const [x,y,z,w] = ball.orientation;
-      const q: [number,number,number,number] = [d*x+a*w+b*z-c*y, d*y-a*z+b*w+c*x, d*z+a*y-b*x+c*w, d*w-a*x-b*y-c*z];
-      const norm = Math.hypot(...q);
-      ball.orientation = q.map(v => v/norm) as typeof q;
+      const half = magnitude*dt/2, k = Math.sin(half)/magnitude;
+      const a=wx*k,b=wy*k,c=wz*k,d=Math.cos(half);
+      const [x,y,z,w]=ball.orientation;
+      const q: [number,number,number,number]=[d*x+a*w+b*z-c*y,d*y-a*z+b*w+c*x,d*z+a*y-b*x+c*w,d*w-a*x-b*y-c*z];
+      const norm=Math.hypot(...q);
+      ball.orientation=q.map(v=>v/norm) as typeof q;
     }
-    const dir = normalize(ball.vel);
-
-    // rolling friction, modulated by residual top/back spin (follow extends roll, draw shortens it)
-    const frictionAccel = ROLLING_FRICTION * (1 - ball.spin.top * 0.5);
-    const decel = Math.max(frictionAccel, 0.05) * dt;
-    const newSpeed = Math.max(0, speed - decel);
-
-    // side spin curves the path while the ball is rolling
-    const lateral = { x: -dir.y, y: dir.x };
-    const curveAccel = ball.spin.side * SIDE_SPIN_CURVE;
-
-    ball.vel = add(
-      scale(dir, newSpeed),
-      scale(lateral, curveAccel * dt),
-    );
-
     ball.pos = add(ball.pos, scale(ball.vel, dt));
-
-    // residual follow/draw also nudges forward/back a touch extra
-    if (Math.abs(ball.spin.top) > 0.01) {
-      ball.pos = add(ball.pos, scale(dir, ball.spin.top * FOLLOW_DRAW_ACCEL * dt * dt));
-    }
-
-    ball.spin.top *= SPIN_DECAY;
-    ball.spin.side *= SPIN_DECAY;
-    if (Math.abs(ball.spin.top) < 0.005) ball.spin.top = 0;
-    if (Math.abs(ball.spin.side) < 0.005) ball.spin.side = 0;
   }
 
   // cushions
@@ -104,27 +89,27 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
     if (ball.pos.x < PLAY_MIN_X) {
       ball.pos.x = PLAY_MIN_X;
       ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
-      ball.vel.y += ball.spin.side * CUSHION_SPIN_DEFLECTION;
-      ball.spin.side *= CUSHION_SPIN_LOSS;
+      ball.vel.y += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'left', t: elapsed });
     } else if (ball.pos.x > PLAY_MAX_X) {
       ball.pos.x = PLAY_MAX_X;
       ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
-      ball.vel.y -= ball.spin.side * CUSHION_SPIN_DEFLECTION;
-      ball.spin.side *= CUSHION_SPIN_LOSS;
+      ball.vel.y -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'right', t: elapsed });
     }
     if (ball.pos.y < PLAY_MIN_Y) {
       ball.pos.y = PLAY_MIN_Y;
       ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
-      ball.vel.x -= ball.spin.side * CUSHION_SPIN_DEFLECTION;
-      ball.spin.side *= CUSHION_SPIN_LOSS;
+      ball.vel.x -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'top', t: elapsed });
     } else if (ball.pos.y > PLAY_MAX_Y) {
       ball.pos.y = PLAY_MAX_Y;
       ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
-      ball.vel.x += ball.spin.side * CUSHION_SPIN_DEFLECTION;
-      ball.spin.side *= CUSHION_SPIN_LOSS;
+      ball.vel.x += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
+      ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'bottom', t: elapsed });
     }
   }
@@ -151,12 +136,8 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
           a.vel = sub(a.vel, scale(normal, impulse));
           b.vel = add(b.vel, scale(normal, impulse));
 
-          // follow/draw spin on the incoming ball pushes it further along its original path
-          const aSpinPush = a.spin.top * COLLISION_SPIN_TRANSFER;
-          if (Math.abs(aSpinPush) > 0.01) {
-            const preDir = normalize(relVel);
-            a.vel = add(a.vel, scale(preDir, aSpinPush));
-          }
+          // Normal impulse conserves the pair momentum; contact friction follows in sliding.
+          a.state = 'sliding'; b.state = 'sliding';
 
           events.push({ type: 'ball-ball', a: a.id, b: b.id, t: elapsed });
         }
@@ -173,5 +154,7 @@ export function cloneBalls(balls: Ball[]): Ball[] {
     spin: { ...b.spin },
     radius: b.radius,
     orientation: [...b.orientation],
+    angular: {...b.angular},
+    state: b.state,
   }));
 }

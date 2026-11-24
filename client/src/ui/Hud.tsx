@@ -80,10 +80,11 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
             </div>
           </div>
 
+          <div className="hud-camera-pill">큐 높이 {Math.round(snap.elevation*180/Math.PI)}° · Q/E</div>
           <div className="hud-camera-pill">{snap.cameraMode === 'top' ? '탑뷰' : '수구 뒤 시점'} · C</div>
         </div>
 
-        <div className="hud-help">←→ 조준 · Shift+←→ 미세조준 · ↑↓ 파워 · W/S 상하당점 · A/D 좌우당점 · X 당점초기화 · Space 샷</div>
+        <div className="hud-help">←→ 조준 · Shift+←→ 미세조준 · ↑↓ 파워 · W/S 상하당점 · A/D 좌우당점 · Q/E 큐 높이 · X 당점초기화 · Space 샷</div>
       </div>
     </div>
   );
