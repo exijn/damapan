@@ -14,6 +14,7 @@ export interface HudSnapshot {
   mode: GameMode;
   turnName: string;
   playerNames: string[];
+  avatarIds: Array<string | null>;
   turnIndex: number;
   scores: number[];
   targets: number[];
@@ -26,7 +27,9 @@ export interface HudSnapshot {
   spinSide: number;
   elevation: number;
   controlMode: ControlMode;
+  inputMode: ControlMode;
   strokeMode: StrokeMode;
+  backPenalty: boolean;
   cameraMode: CameraMode;
   moving: boolean;
   winnerName: string | null;
@@ -155,6 +158,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
         mode: engine.mode,
         turnName: currentPlayer.config.name,
         playerNames: engine.players.map(p => p.config.name),
+        avatarIds: engine.players.map(() => null),
         turnIndex: engine.turnIndex,
         scores: engine.players.map(p => p.score),
         targets: engine.players.map(p => p.config.targetScore),
@@ -167,7 +171,9 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
         spinSide: controls.spinSide,
         elevation: controls.stroke === 'masse' ? 75*Math.PI/180 : 0,
         controlMode: controls.mode,
+        inputMode: controls.mode,
         strokeMode: controls.stroke,
+        backPenalty: engine.backPenalty,
         cameraMode,
         moving: engine.moving,
         winnerName: engine.winnerIndex !== null ? engine.players[engine.winnerIndex].config.name : null,

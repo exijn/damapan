@@ -3,6 +3,8 @@ import type { GameMode, MatchResult, ShotOutcome } from '../game/types';
 export interface LobbyPlayer {
   sessionId: string;
   name: string;
+  accountId?: string;
+  avatarId?: string;
   ready: boolean;
   connected: boolean;
   targetScoreDraft: number;
@@ -29,6 +31,8 @@ export interface RoomSnapshot {
   players: {
     sessionId: string;
     name: string;
+    accountId?: string;
+    avatarId?: string;
     score: number;
     everScored: boolean;
     targetScore: number;
