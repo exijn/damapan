@@ -84,6 +84,7 @@ wss.on('connection', (ws, req) => {
   const account = accounts.accountForToken(tokenFromCookie(req.headers.cookie));
   let sessionId = roomManager.generateSessionId();
   let joinedRoomId: string | null = null;
+  ws.on('error', () => { /* The close event releases the room seat. */ });
 
   ws.on('message', (raw) => {
     let msg: ClientMessage;

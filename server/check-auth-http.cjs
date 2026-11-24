@@ -50,6 +50,11 @@ async function main() {
   ws.send(JSON.stringify({type:'setConfig',mode:'threecushion',capacity:2,targetScores:[3],finishCushionMins:[0]}));
   assert.equal((await snapshot).data.lobbyPlayers[0].accountId,signup.json.account.id);
   ws.close();
+  const oversized = await connect(cookie);
+  const closed = new Promise(resolve=>oversized.once('close',resolve));
+  oversized.send('x'.repeat(9000));
+  await closed;
+  assert.equal((await fetch(`${base}/health`)).status,200);
   assert.equal((await request('/api/auth/logout','POST',{},cookie)).status,200);
   assert.equal((await request('/api/auth/me','GET',null,cookie)).json.account,null);
   assert.equal((await request('/api/auth/login','POST',{username:'http_user',password:'passphrase-123'})).status,200);
