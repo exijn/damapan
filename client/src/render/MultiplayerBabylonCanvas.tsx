@@ -120,6 +120,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const mine = turnPlayer?.sessionId === mySessionId;
       onHudUpdate({
         aimHint: contactHint(cueBallForDisplay, snap.balls, controls.aimAngle, canGuide, spec),
+        cueBallIds: snap.players.map(p => p.cueBallId),
         showAimPanel: canGuide,
         turnRemainingSeconds: snap.deadlineAt === null ? null : Math.max(0, Math.ceil((snap.deadlineAt - snap.serverNow - (Date.now() - snapshotReceivedAt.current)) / 1000)),
         mode: snap.mode,

@@ -107,6 +107,8 @@ body { background: #e3e3d7; }
 .hud-banner { font-size: 12px; padding: 6px 10px; background: #fffef9e8; }
 .hud-center-top { top: 9px; right: 16px; }
 .hud-mode-pill { background: #f8f7e9e8; }
+.practice-cue-color { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.practice-server-error { position:absolute; z-index:30; left:50%; bottom:105px; transform:translateX(-50%); max-width:min(90vw,560px); padding:9px 14px; border:1px solid #aa5a43; border-radius:6px; background:#fff2e7; color:#763526; font-size:13px; text-align:center; }
 .turn-clock { display: inline-block; min-width: 3.4em; margin-right: 6px; padding: 4px 8px; border: 1px solid #465f55; border-radius: 4px; background: #f8f7e9; color: #173e36; font: 700 19px/1.1 ui-monospace, monospace; text-align: center; font-variant-numeric: tabular-nums; }
 .turn-clock.warning { color: #a22718; border-color: #bd624e; background: #fff0df; animation: timer-pulse .7s alternate infinite; }
 @keyframes timer-pulse { to { box-shadow: 0 0 0 3px #c8603433; } }

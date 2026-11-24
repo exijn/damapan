@@ -4,10 +4,12 @@ import http from 'http';
 import { AccountStore } from './accounts/store';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { RoomManager } from './rooms/RoomManager';
+import { PracticeSessions, PracticeRequestError } from './practice/PracticeSessions';
 import type { ClientMessage, ServerMessage } from './rooms/protocol';
 
 const PORT = Number(process.env.PORT) || 2567;
 const accounts = new AccountStore();
+const practiceSessions = new PracticeSessions();
 const COOKIE_NAME = 'damapan_session';
 const tokenFromCookie = (cookie: string | undefined): string | null => cookie?.split(';').map(x => x.trim()).find(x => x.startsWith(`${COOKIE_NAME}=`))?.slice(COOKIE_NAME.length + 1) ?? null;
 const sameOrigin = (origin: string | undefined, host: string | undefined): boolean => {
@@ -78,6 +80,15 @@ app.get('/api/records', (req, res) => {
   const account = accounts.accountForToken(tokenFromCookie(req.headers.cookie));
   if (!account) {res.status(401).json({error:'login required'}); return;}
   res.json(accounts.records(account.id));
+});
+
+app.post('/api/practice/session', (_req, res) => {
+  try { res.status(201).json({sessionId:practiceSessions.start()}); }
+  catch (error) { res.status(error instanceof PracticeRequestError ? error.status : 500).json({error:(error as Error).message}); }
+});
+app.post('/api/practice/shot', (req, res) => {
+  try { res.json(practiceSessions.shoot(req.body?.sessionId, req.body?.shotId, req.body?.input)); }
+  catch (error) { res.status(error instanceof PracticeRequestError ? error.status : 500).json({error:(error as Error).message}); }
 });
 
 const server = http.createServer(app);

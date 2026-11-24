@@ -20,6 +20,9 @@ import { Hud } from './ui/Hud';
 import { OnlineLobby } from './ui/OnlineLobby';
 import { SetupScreen } from './ui/SetupScreen';
 import { ResultScreen } from './ui/ResultScreen';
+import { PracticeResultScreen } from './ui/PracticeResultScreen';
+import { practiceApi } from './net/practiceApi';
+import type { ShotInput } from './game/types';
 
 type TopMode = 'menu' | 'local' | 'online' | 'signup' | 'login' | 'profile';
 
@@ -37,6 +40,8 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [showResult, setShowResult] = useState(false);
   const configsRef = useRef<{ p0: PlayerConfig } | null>(null);
+  const practiceSessionRef = useRef<Promise<string> | null>(null);
+  const [practiceError, setPracticeError] = useState<string | null>(null);
 
   const room = useRoom();
   useEffect(() => { void identityApi.me().then(setAccount).catch(() => setAccount(null)); }, []);
@@ -44,7 +49,7 @@ export default function App() {
     if (topMode !== 'profile' || !account) return;
     void identityApi.records().then(setRecords).catch(() => setRecords(null));
   }, [topMode, account]);
-  const activeResult = topMode === 'local' ? engine?.result : room.snapshot?.result;
+  const activeResult = topMode === 'local' ? (engine?.practiceResult ?? engine?.result) : room.snapshot?.result;
   const resultKey = activeResult ? JSON.stringify(activeResult) : '';
   const resultReason = activeResult?.reason;
   const outcomeKind = hud?.lastOutcome?.kind;
@@ -64,8 +69,10 @@ export default function App() {
       oscillator.start(context.currentTime + index*.09);
       oscillator.stop(context.currentTime + index*.09 + .15);
     });
-    const close = window.setTimeout(() => void context.close(), 800);
-    return () => {window.clearTimeout(close); void context.close();};
+    let closing = false;
+    const closeContext = () => { if (!closing) { closing = true; void context.close(); } };
+    const close = window.setTimeout(closeContext, 800);
+    return () => {window.clearTimeout(close); closeContext();};
   }, [outcomeKind, outcomeMessage, outcomeMoving]);
   useEffect(() => {
     const timer = window.setTimeout(() => setShowResult(Boolean(resultKey)), resultReason === 'cloth-tear' ? 900 : 0);
@@ -95,6 +102,10 @@ export default function App() {
 
   const handleStart = (m: GameMode, p0: PlayerConfig) => {
     configsRef.current = { p0 };
+    const session = practiceApi.start();
+    void session.catch(() => {});
+    practiceSessionRef.current = session;
+    setPracticeError(null);
     setMode(m);
     setEngine(new BilliardsEngine(m, p0));
     setHelpOpen(true);
@@ -102,8 +113,24 @@ export default function App() {
 
   const handleRestart = () => {
     if (!configsRef.current) return;
+    const session = practiceApi.start();
+    void session.catch(() => {});
+    practiceSessionRef.current = session;
+    setPracticeError(null);
     setEngine(new BilliardsEngine(mode, configsRef.current.p0));
     setHelpOpen(true);
+  };
+
+  const rollPracticeTear = async (input: ShotInput, shotId: string): Promise<boolean> => {
+    if (!practiceSessionRef.current) {
+      const session = practiceApi.start();
+      void session.catch(() => {});
+      practiceSessionRef.current = session;
+    }
+    let sessionId: string;
+    try { sessionId = await practiceSessionRef.current; }
+    catch (error) { practiceSessionRef.current = null; throw error; }
+    return practiceApi.roll(sessionId, shotId, input);
   };
 
   const authenticate = async (request: () => Promise<Account>) => {
@@ -171,9 +198,11 @@ export default function App() {
     }
     return (
       <div className="game-root">
-        <BabylonCanvas engine={engine} onHudUpdate={setHud} onRestartRequest={handleRestart} helpOpen={helpOpen} />
+        <BabylonCanvas engine={engine} onHudUpdate={setHud} onRestartRequest={handleRestart} onMasseRoll={rollPracticeTear} onShotError={setPracticeError} helpOpen={helpOpen} />
         <Hud snap={hud} />
-        {showResult && engine.result && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
+        {practiceError && <div className="practice-server-error" role="alert">{practiceError}</div>}
+        {showResult && engine.practiceResult && <PracticeResultScreen result={engine.practiceResult} onAgain={handleRestart} onHome={() => {setEngine(null);setTopMode('menu');}} />}
+        {showResult && engine.result && !engine.practiceResult && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
         <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
         {helpOpen && <HelpModal onClose={closeHelp} practice />}
         <button

@@ -3,7 +3,7 @@ import { MAX_SHOT_SPEED } from './constants';
 import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
 import { TABLE_SPECS } from './tableSpec';
 import { evaluateFourBallShot, evaluateThreeCushionShot } from './rules';
-import type { GameMode, MatchResult, PlayerConfig, PlayerRuntime, ShotInput, ShotOutcome } from './types';
+import type { GameMode, MatchResult, PlayerConfig, PlayerRuntime, PracticeResult, ShotInput, ShotOutcome } from './types';
 import { fromAngle, scale } from './vec2';
 
 const WHITE = 'white';
@@ -25,6 +25,7 @@ export class BilliardsEngine {
   winnerIndex: number | null = null;
   lastOutcome: ShotOutcome | null = null;
   result: MatchResult | null = null;
+  practiceResult: PracticeResult | null = null;
   tear: { x: number; y: number; serial: number } | null = null;
   private tearSerial = 0;
 
@@ -120,7 +121,10 @@ export class BilliardsEngine {
     const cue = this.getBall(this.getCurrentPlayer().cueBallId);
     if (tear && BilliardsEngine.isDigShot(input)) {
       this.tear = { x: cue.pos.x, y: cue.pos.y, serial: ++this.tearSerial };
-      if (this.practice) this.lastOutcome = {kind:'cloth-tear', message:'천이 찢어졌습니다 · R 키로 새 테이블'};
+      if (this.practice) {
+        this.lastOutcome = {kind:'cloth-tear', message:'천이 찢어졌습니다 · 연습이 종료됐습니다'};
+        this.practiceResult = {reason:'cloth-tear', score:this.players[0].score, cueBallId:cue.id, name:this.players[0].config.name};
+      }
       else this.forfeitPlayer(this.turnIndex, 'cloth-tear');
       return true;
     }
@@ -167,8 +171,9 @@ export class BilliardsEngine {
       const result = evaluateFourBallShot(this.events, player.cueBallId, oppositeCue, [RED1, RED2]);
       if (result.foul) {
         if (this.backPenalty && !player.everScored) player.score -= 1;
-        this.lastOutcome = { kind: 'foul', message: `${player.config.name} 파울 (상대 수구 접촉)${this.practice ? ' · 계속 연습' : ' - 턴 교대'}` };
-        this.advanceTurn();
+        if (this.practice) player.cueBallId = oppositeCue;
+        this.lastOutcome = { kind: 'foul', message: `${player.config.name} 파울 (상대 수구 접촉)${this.practice ? ` · 다음은 ${oppositeCue === WHITE ? '흰' : '노란'} 수구` : ' - 턴 교대'}` };
+        if (!this.practice) this.advanceTurn();
       } else if (result.scored) {
         player.score += 1;
         player.everScored = true;

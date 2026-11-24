@@ -2,6 +2,7 @@ import type { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 import type { PublicAccount, StoredMatch } from '../accounts/store';
 import { BilliardsEngine } from '../game/engine';
+import { rollClothTear } from '../game/clothTear';
 import type { GameMode } from '../game/types';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { buildSnapshot, type LobbyPlayer } from './snapshot';
@@ -215,7 +216,7 @@ export class BilliardsRoom {
         if (this.processedShots.has(id)) return;
         this.processedShots.add(id);
         this.clearDeadline();
-        const tear = BilliardsEngine.isDigShot(msg.input) && this.random() < .01;
+        const tear = rollClothTear(msg.input, this.random);
         const ok = this.engine.shoot(msg.input, tear);
         if (ok && this.engine.moving) this.startSimLoop();
         this.finalizeResult();

@@ -22,6 +22,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
           </div>
 
           <div className="hud-center-top">
+            {snap.playerNames.length === 1 && <div className="hud-mode-pill practice-cue-color"><i className={`score-ball ${snap.cueBallIds[0]}`} /> 현재 수구 · {snap.cueBallIds[0] === 'yellow' ? '노란 공' : '흰 공'}</div>}
             {snap.turnRemainingSeconds !== null && <div className={`turn-clock ${snap.turnRemainingSeconds <= 10 ? 'warning' : ''}`} aria-label={`남은 시간 ${snap.turnRemainingSeconds}초`}>{Math.floor(snap.turnRemainingSeconds / 60)}:{String(snap.turnRemainingSeconds % 60).padStart(2, '0')}</div>}
             <div className="hud-mode-pill">{snap.mode === 'fourball' ? '4구' : '3구 · 쓰리쿠션'}</div>
             {snap.backPenalty && <div className="hud-mode-pill">뒷빵 켜짐</div>}
@@ -106,7 +107,7 @@ function PlayerPlate({ index, snap, align }: { index: number; snap: HudSnapshot;
     <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${snap.forfeited[index] ? 'forfeited' : ''} ${align === 'right' ? 'align-right' : ''}`}>
       <span className="player-plate-name">
         <Avatar seed={snap.avatarIds[index] ?? snap.playerNames[index] + index} size={18} />
-        <i className={`score-ball ${index % 2 === 0 ? 'white' : 'yellow'}`} />
+        <i className={`score-ball ${snap.cueBallIds[index] === 'yellow' ? 'yellow' : 'white'}`} />
         {snap.playerNames[index]}
       </span>
       <span className={`player-plate-score ${snap.scores[index] < 0 ? 'negative' : ''}`}>

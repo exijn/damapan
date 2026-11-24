@@ -44,3 +44,10 @@ export interface MatchResult {
   scores: number[];
   names: string[];
 }
+
+export interface PracticeResult {
+  reason: 'cloth-tear';
+  score: number;
+  cueBallId: string;
+  name: string;
+}

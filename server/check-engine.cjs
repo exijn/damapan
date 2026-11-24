@@ -16,7 +16,8 @@ for(const mode of ['fourball','threecushion']) {
  e.turnIndex=3; e.events=[]; e.resolveShot(); assert.equal(e.turnIndex,0);
  const practice = new BilliardsEngine(mode,config(0)); settle(practice);
  practice.events=[hit('white','yellow')]; practice.resolveShot();
- assert.equal(practice.turnIndex,0); assert.equal(practice.players.length,1); assert.equal(practice.players[0].cueBallId,'white');
+ assert.equal(practice.turnIndex,0); assert.equal(practice.players.length,1);
+ assert.equal(practice.players[0].cueBallId, mode==='fourball' ? 'yellow' : 'white', 'solo foul swaps the cue ball only in four-ball');
  assert.equal(practice.players[0].score,0);
  practice.shoot({angleRad:0.7,power:0.3,spinTop:0.5,spinSide:0.4}); settle(practice);
  for(const b of practice.balls) assert.ok(Math.abs(Math.hypot(...b.orientation)-1)<1e-9);

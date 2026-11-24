@@ -5,13 +5,14 @@ import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
 import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
 import { BilliardsEngine } from '../game/engine';
-import type { GameMode, ShotOutcome } from '../game/types';
+import type { GameMode, ShotInput, ShotOutcome } from '../game/types';
 import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
 
 export type CameraMode = 'top' | 'behind';
 
 export interface HudSnapshot {
   aimHint: ContactHint | null;
+  cueBallIds: string[];
   showAimPanel: boolean;
   turnRemainingSeconds: number | null;
   mode: GameMode;
@@ -41,10 +42,12 @@ interface Props {
   engine: BilliardsEngine;
   onHudUpdate: (snap: HudSnapshot) => void;
   onRestartRequest: () => void;
+  onMasseRoll: (input: ShotInput, shotId: string) => Promise<boolean>;
+  onShotError: (message: string | null) => void;
   helpOpen: boolean;
 }
 
-export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen }: Props) {
+export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRoll, onShotError, helpOpen }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const helpOpenRef = useRef(helpOpen);
   useEffect(() => { helpOpenRef.current = helpOpen; }, [helpOpen]);
@@ -60,19 +63,26 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
       spec,
     );
 
-    let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number; mode: StrokeMode } | null = null;
+    let pendingShot: { at: number; input: ShotInput; shotId: string; tear: boolean | null; error: boolean } | null = null;
     let cameraMode: CameraMode = 'top';
 
     // --- input state ---
     const controls = new GameControls(true);
-    let initialAimSet = false;
+    let activeCueBallId: string | null = null;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
 
     const onKeyDown = (e: KeyboardEvent) => {
       const action = controls.keyDown(e, helpOpenRef.current);
       if (action === 'shoot') {
-        if (engine.canShoot() && !pendingShot) { pendingShot = { at: performance.now(), ...controls.shotInput() }; cameraMode = 'top'; scene.activeCamera = topCamera; }
+        if (pendingShot?.error) { void requestTear(pendingShot); return; }
+        if (engine.canShoot() && !pendingShot) {
+          const input = controls.shotInput();
+          pendingShot = {at: input.mode === 'masse' ? Infinity : performance.now(), input, shotId:crypto.randomUUID(), tear:input.mode === 'masse' ? null : false, error:false};
+          onShotError(null);
+          cameraMode = 'top'; scene.activeCamera = topCamera;
+          if (input.mode === 'masse') void requestTear(pendingShot);
+        }
       }
       if (action === 'cycle' && engine.canShoot() && !pendingShot) {
         cameraMode = cameraMode === 'top' ? 'behind' : 'top';
@@ -80,10 +90,23 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
       }
       if (action === 'restart') onRestartRequest();
     };
+    const requestTear = async (shot: NonNullable<typeof pendingShot>) => {
+      shot.error = false;
+      onShotError(null);
+      try {
+        const tear = await onMasseRoll(shot.input, shot.shotId);
+        if (pendingShot === shot) { shot.tear = tear; shot.at = performance.now(); }
+      } catch (error) {
+        if (pendingShot === shot) {
+          shot.error = true;
+          onShotError(`${(error as Error).message} · Space로 같은 샷 다시 시도`);
+        }
+      }
+    };
     const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    const clearKeys = () => { controls.clear(); pendingShot = null; };
+    const clearKeys = () => { controls.clear(); };
     window.addEventListener('blur', clearKeys);
 
     const PHYSICS_SUBSTEP = 1 / 240;
@@ -92,15 +115,18 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
     babylonEngine.runRenderLoop(() => {
       const dt = babylonEngine.getDeltaTime() / 1000;
 
-      if (!GameControls.ownsFocus(helpOpenRef.current)) { controls.clear(); pendingShot = null; }
-      if (!initialAimSet && engine.canShoot()) {
-        const cue = engine.getBall(engine.getCurrentPlayer().cueBallId);
+      if (!GameControls.ownsFocus(helpOpenRef.current)) controls.clear();
+      const nextCueBallId = engine.getCurrentPlayer().cueBallId;
+      if (activeCueBallId !== nextCueBallId && engine.canShoot()) {
+        const cue = engine.getBall(nextCueBallId);
         controls.aimAngle = Math.atan2(-cue.pos.y, -cue.pos.x);
-        initialAimSet = true;
+        activeCueBallId = nextCueBallId;
+        controls.clear();
+        cameraMode = 'top'; scene.activeCamera = topCamera;
       }
 
-      if (pendingShot && performance.now() - pendingShot.at >= 180) {
-        engine.shoot(pendingShot, BilliardsEngine.isDigShot(pendingShot) && Math.random() < .01);
+      if (pendingShot && pendingShot.tear !== null && performance.now() - pendingShot.at >= 180) {
+        engine.shoot(pendingShot.input, pendingShot.tear);
         pendingShot = null;
       }
       controls.tick(GameControls.ownsFocus(helpOpenRef.current) && engine.canShoot() && !pendingShot);
@@ -138,7 +164,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
       // cue indicator
       if (engine.canShoot()) {
         cueIndicator.setEnabled(true);
-        const progress = pendingShot ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
+        const progress = pendingShot && Number.isFinite(pendingShot.at) ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
         const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : 0;
         positionCue(cueIndicator, cueBall.pos.x, cueBall.pos.y, controls.aimAngle, controls.spinTop, controls.spinSide, controls.stroke === 'masse' ? 75*Math.PI/180 : 0, spec.ballRadius, stroke, spec);
       } else {
@@ -151,6 +177,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
 
       onHudUpdate({
         aimHint: contactHint({id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y}, engine.balls.map(b => ({id:b.id,x:b.pos.x,y:b.pos.y})), controls.aimAngle, canGuide, spec),
+        cueBallIds: engine.players.map(p => p.cueBallId),
         showAimPanel: canGuide,
         turnRemainingSeconds: null,
         mode: engine.mode,
