@@ -1,0 +1,94 @@
+import type { HudSnapshot } from '../render/BabylonCanvas';
+
+export function Hud({ snap }: { snap: HudSnapshot | null }) {
+  if (!snap) return null;
+
+  const spinDot = {
+    left: `${50 + snap.spinSide * 38}%`,
+    top: `${50 - snap.spinTop * 38}%`,
+  };
+
+  const showCushionCounter = snap.moving && (snap.mode === 'threecushion' || snap.reachedTarget[snap.turnIndex]);
+
+  return (
+    <div className="hud">
+      <div className="hud-upper">
+        <div className="hud-top">
+          <PlayerPlate index={0} snap={snap} />
+
+          <div className="hud-center-top">
+            <div className="hud-mode-pill">{snap.mode === 'fourball' ? '4구' : '3구 · 쓰리쿠션'}</div>
+            {showCushionCounter && (
+              <div className="hud-cushion-counter">
+                쿠션 <span>{snap.liveCushionCount}</span>
+                {snap.mode === 'threecushion' && <span className="hud-cushion-target">/3</span>}
+              </div>
+            )}
+          </div>
+
+          <PlayerPlate index={1} snap={snap} align="right" />
+        </div>
+
+        <div className="hud-center">
+          {snap.winnerName ? (
+            <div className="hud-banner hud-banner-win">{snap.winnerName} 승리 · R 키로 재시작</div>
+          ) : (
+            <div className="hud-banner">
+              {snap.turnName} 차례
+              {snap.moving && <span className="hud-moving"> · 공 이동 중</span>}
+            </div>
+          )}
+
+          {snap.lastOutcome && (
+            <div key={snap.lastOutcome.message} className={`hud-outcome outcome-${snap.lastOutcome.kind}`}>
+              {snap.lastOutcome.message}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="hud-dock">
+        <div className="hud-dock-row">
+          <div className="hud-power">
+            <span className="hud-field-label">파워</span>
+            <div className="bar">
+              <div className="bar-fill" style={{ width: `${snap.power * 100}%` }} />
+            </div>
+            <span className="hud-field-value">{Math.round(snap.power * 100)}%</span>
+          </div>
+
+          <div className="hud-spin">
+            <span className="hud-field-label">당점</span>
+            <div className="spin-box">
+              <div className="spin-cross-h" />
+              <div className="spin-cross-v" />
+              <div className="spin-dot" style={spinDot} />
+            </div>
+          </div>
+
+          <div className="hud-camera-pill">{snap.cameraMode === 'top' ? '탑뷰' : '수구 뒤 시점'} · C</div>
+        </div>
+
+        <div className="hud-help">←→ 조준 · Shift+←→ 미세조준 · ↑↓ 파워 · W/S 상하당점 · A/D 좌우당점 · X 당점초기화 · Space 샷</div>
+      </div>
+    </div>
+  );
+}
+
+function PlayerPlate({ index, snap, align }: { index: 0 | 1; snap: HudSnapshot; align?: 'right' }) {
+  const finishMin = snap.finishCushionMins[index];
+  const showFinishHint = snap.mode === 'fourball';
+  return (
+    <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${align === 'right' ? 'align-right' : ''}`}>
+      <span className="player-plate-name">{snap.playerNames[index]}{snap.turnIndex === index && <small> · 현재 턴</small>}</span>
+      <span className="player-plate-score">
+        {snap.scores[index]}
+        <span className="player-plate-target">/{snap.targets[index]}</span>
+      </span>
+      <span className="player-plate-remaining">남은 점수 <strong>{Math.max(0, snap.targets[index] - snap.scores[index])}</strong></span>
+      {showFinishHint && (
+        <span className={`player-plate-finish ${snap.reachedTarget[index] ? 'ready' : ''}`}>마무리 쿠션 {finishMin}+</span>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,31 @@
+import { randomUUID } from 'crypto';
+import { BilliardsRoom } from './BilliardsRoom';
+
+const ROOM_ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I ambiguity
+
+function generateRoomId(): string {
+  let id = '';
+  for (let i = 0; i < 6; i++) id += ROOM_ID_CHARS[Math.floor(Math.random() * ROOM_ID_CHARS.length)];
+  return id;
+}
+
+export class RoomManager {
+  private rooms = new Map<string, BilliardsRoom>();
+
+  createRoom(): BilliardsRoom {
+    let id = generateRoomId();
+    while (this.rooms.has(id)) id = generateRoomId();
+    const room = new BilliardsRoom(id);
+    room.onEmpty = () => this.rooms.delete(id);
+    this.rooms.set(id, room);
+    return room;
+  }
+
+  getRoom(roomId: string): BilliardsRoom | undefined {
+    return this.rooms.get(roomId.toUpperCase());
+  }
+
+  generateSessionId(): string {
+    return randomUUID();
+  }
+}

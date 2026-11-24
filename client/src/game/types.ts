@@ -1,0 +1,31 @@
+export type GameMode = 'fourball' | 'threecushion';
+
+export interface PlayerConfig {
+  name: string;
+  /** 다마 (target score) */
+  targetScore: number;
+  /** 4구 전용: 다마 소진 후 마무리 샷에 필요한 최소 쿠션 수 (0~3) */
+  finishCushionMin: number;
+}
+
+export interface PlayerRuntime {
+  config: PlayerConfig;
+  score: number;
+  cueBallId: string;
+  /** 4구 전용: 다마에 도달해 마무리 국면에 들어갔는지 */
+  reachedTarget: boolean;
+  won: boolean;
+}
+
+export interface ShotInput {
+  angleRad: number;
+  power: number; // 0..1
+  spinTop: number; // -1..1 (draw .. follow)
+  spinSide: number; // -1..1 (left .. right english)
+}
+
+export type ShotOutcome =
+  | { kind: 'score'; message: string }
+  | { kind: 'finish-win'; message: string }
+  | { kind: 'foul'; message: string }
+  | { kind: 'miss'; message: string };
