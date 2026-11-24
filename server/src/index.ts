@@ -20,7 +20,7 @@ function send(ws: WebSocket, msg: ServerMessage) {
 }
 
 wss.on('connection', (ws) => {
-  const sessionId = roomManager.generateSessionId();
+  let sessionId = roomManager.generateSessionId();
   let joinedRoomId: string | null = null;
 
   ws.on('message', (raw) => {
@@ -56,6 +56,15 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'resume') {
+      const room = roomManager.getRoom(msg.roomId);
+      if (!room?.resume(msg.sessionId, ws)) { send(ws, {type:'error', message:'이전 방을 복구할 수 없습니다.'}); return; }
+      joinedRoomId = room.roomId;
+      sessionId = msg.sessionId;
+      send(ws, {type:'joined', roomId:room.roomId, sessionId});
+      return;
+    }
+
     if (!joinedRoomId) {
       send(ws, { type: 'error', message: '방에 먼저 참가하세요.' });
       return;
@@ -68,7 +77,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     if (!joinedRoomId) return;
     const room = roomManager.getRoom(joinedRoomId);
-    room?.leave(sessionId);
+    room?.leave(sessionId, ws);
   });
 });
 

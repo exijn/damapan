@@ -15,6 +15,8 @@ export interface PlayerRuntime {
   /** 4구 전용: 다마에 도달해 마무리 국면에 들어갔는지 */
   reachedTarget: boolean;
   won: boolean;
+  forfeited: boolean;
+  forfeitReason: 'cloth-tear' | 'quit' | null;
 }
 
 export interface ShotInput {
@@ -29,4 +31,15 @@ export type ShotOutcome =
   | { kind: 'score'; message: string }
   | { kind: 'finish-win'; message: string }
   | { kind: 'foul'; message: string }
-  | { kind: 'miss'; message: string };
+  | { kind: 'miss'; message: string }
+  | { kind: 'cloth-tear'; message: string };
+
+export type EndReason = 'target-score' | 'cloth-tear' | 'quit';
+export interface MatchResult {
+  reason: EndReason;
+  winnerIndex: number;
+  forfeitedIndexes: number[];
+  forfeitReasons: Array<'cloth-tear' | 'quit' | null>;
+  scores: number[];
+  names: string[];
+}

@@ -16,7 +16,7 @@ export class RoomManager {
     let id = generateRoomId();
     while (this.rooms.has(id)) id = generateRoomId();
     const room = new BilliardsRoom(id);
-    room.onEmpty = () => this.rooms.delete(id);
+    room.onEmpty = () => { const timer = setTimeout(() => { if (!room.hasConnections) this.rooms.delete(id); }, 10 * 60_000); timer.unref(); };
     this.rooms.set(id, room);
     return room;
   }

@@ -24,14 +24,35 @@ export class BilliardsRoom {
   private engine: BilliardsEngine | null = null;
   private phase: 'lobby' | 'playing' | 'finished' = 'lobby';
   private simTimer: ReturnType<typeof setInterval> | null = null;
+  private rematchReady = new Set<string>();
+  private processedShots = new Set<string>();
+  private shotSerial = 0;
+  private random: () => number;
+  private disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   onEmpty: (() => void) | null = null;
 
-  constructor(roomId: string) {
+  constructor(roomId: string, random: () => number = Math.random) {
     this.roomId = roomId;
+    this.random = random;
   }
 
   get playerCount(): number {
     return this.lobbyPlayers.length;
+  }
+
+  get hasConnections(): boolean { return this.conns.length > 0; }
+
+  resume(sessionId: string, ws: WebSocket): boolean {
+    const player = this.lobbyPlayers.find(p => p.sessionId === sessionId);
+    if (!player) return false;
+    this.conns = this.conns.filter(conn => conn.sessionId !== sessionId);
+    this.conns.push({sessionId, ws});
+    player.connected = true;
+    const timer = this.disconnectTimers.get(sessionId);
+    if (timer) clearTimeout(timer);
+    this.disconnectTimers.delete(sessionId);
+    this.broadcastSnapshot();
+    return true;
   }
 
   canJoin(): boolean {
@@ -53,19 +74,28 @@ export class BilliardsRoom {
     this.broadcastSnapshot();
   }
 
-  leave(sessionId: string): void {
+  leave(sessionId: string, ws?: WebSocket): void {
+    if (ws && this.conns.some(conn => conn.sessionId === sessionId && conn.ws !== ws)) return;
     this.conns = this.conns.filter((c) => c.sessionId !== sessionId);
     const p = this.lobbyPlayers.find((p) => p.sessionId === sessionId);
     if (p) p.connected = false;
+    this.rematchReady.delete(sessionId);
 
     if (this.phase === 'lobby') {
       this.lobbyPlayers.forEach(p => { p.ready = false; });
       this.lobbyPlayers = this.lobbyPlayers.filter((p) => p.sessionId !== sessionId);
       if (this.hostSessionId === sessionId) this.hostSessionId = this.lobbyPlayers[0]?.sessionId ?? null;
     } else if (this.phase === 'playing') {
-      this.phase = 'finished';
-      if (this.engine) this.engine.lastOutcome = { kind: 'miss', message: '상대방이 연결을 종료했습니다.' };
-      this.stopSimLoop();
+      const timer = setTimeout(() => {
+        if (this.lobbyPlayers.find(player => player.sessionId === sessionId)?.connected) return;
+        const index = this.sessionIds?.indexOf(sessionId) ?? -1;
+        if (this.engine && index >= 0) this.engine.forfeitPlayer(index, 'quit');
+        this.stopSimLoop();
+        if (this.engine?.result) this.phase = 'finished';
+        this.broadcastSnapshot();
+      }, 15000);
+      timer.unref();
+      this.disconnectTimers.set(sessionId, timer);
     }
 
     this.broadcastSnapshot();
@@ -106,15 +136,34 @@ export class BilliardsRoom {
         const shooterSessionId = this.sessionIds[this.engine.turnIndex];
         if (sessionId !== shooterSessionId) return;
         if (!this.engine.canShoot()) return;
-        const ok = this.engine.shoot(msg.input);
-        if (ok) this.startSimLoop();
+        if (!msg.input || ![msg.input.angleRad,msg.input.power,msg.input.spinTop,msg.input.spinSide,msg.input.elevation ?? 0].every(Number.isFinite)) return;
+        const id = msg.shotId ? `${sessionId}:${msg.shotId}` : `${sessionId}:legacy:${++this.shotSerial}`;
+        if (this.processedShots.has(id)) return;
+        this.processedShots.add(id);
+        const tear = BilliardsEngine.isDigShot(msg.input) && this.random() < .01;
+        const ok = this.engine.shoot(msg.input, tear);
+        if (ok && this.engine.moving) this.startSimLoop();
+        if (this.engine.result) this.phase = 'finished';
+        this.broadcastSnapshot();
+        return;
+      }
+      case 'rematchReady': {
+        if (this.phase !== 'finished' || !this.sessionIds?.includes(sessionId)) return;
+        if (msg.ready) this.rematchReady.add(sessionId); else this.rematchReady.delete(sessionId);
+        if (this.sessionIds.every(id => this.rematchReady.has(id))) this.startMatch();
+        else this.broadcastSnapshot();
+        return;
+      }
+      case 'returnLobby': {
+        if (this.phase !== 'finished' || sessionId !== this.hostSessionId) return;
+        this.stopSimLoop(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null;
+        this.rematchReady.clear(); this.processedShots.clear();
+        this.lobbyPlayers.forEach(p => p.ready = false);
         this.broadcastSnapshot();
         return;
       }
       case 'restart': {
-        if (sessionId !== this.hostSessionId) return;
-        if (this.phase !== 'finished' && this.phase !== 'playing') return;
-        this.startMatch();
+        // Legacy clients must not restart a multiplayer result unilaterally.
         return;
       }
     }
@@ -123,6 +172,7 @@ export class BilliardsRoom {
   private startMatch(): void {
     if (this.lobbyPlayers.length !== this.capacity) return;
     this.sessionIds = this.lobbyPlayers.map(p => p.sessionId);
+    this.rematchReady.clear(); this.processedShots.clear();
     const p0 = this.lobbyPlayers[0];
     const p1 = this.lobbyPlayers[1];
     this.engine = new BilliardsEngine(
@@ -150,7 +200,7 @@ export class BilliardsRoom {
       this.broadcastSnapshot();
       if (!this.engine.moving) {
         this.stopSimLoop();
-        if (this.engine.winnerIndex !== null) this.phase = 'finished';
+        if (this.engine.result) this.phase = 'finished';
         this.broadcastSnapshot();
       }
     }, TICK_MS);
@@ -164,7 +214,7 @@ export class BilliardsRoom {
   }
 
   private broadcastSnapshot(): void {
-    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity);
+    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady]);
     const payload: ServerMessage = { type: 'snapshot', data: snap };
     const raw = JSON.stringify(payload);
     for (const c of this.conns) {

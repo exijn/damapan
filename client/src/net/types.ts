@@ -1,4 +1,4 @@
-import type { GameMode, ShotOutcome } from '../game/types';
+import type { GameMode, MatchResult, ShotOutcome } from '../game/types';
 
 export interface LobbyPlayer {
   sessionId: string;
@@ -20,6 +20,9 @@ export interface RoomSnapshot {
   turnSessionId: string | null;
   moving: boolean;
   winnerIndex: number | null;
+  result: MatchResult | null;
+  tear: { x: number; y: number; serial: number } | null;
+  rematchReady: string[];
   lastOutcome: ShotOutcome | null;
   liveCushionCount: number;
   players: {
@@ -29,6 +32,7 @@ export interface RoomSnapshot {
     targetScore: number;
     finishCushionMin: number;
     reachedTarget: boolean;
+    forfeited: boolean;
     cueBallId: string;
   }[];
   balls: { id: string; x: number; y: number; orientation?: [number, number, number, number] }[];

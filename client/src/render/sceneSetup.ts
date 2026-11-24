@@ -8,31 +8,34 @@ import {
   PointLight,
   Scene,
   StandardMaterial,
+  TransformNode,
   UniversalCamera,
   Vector3,
 } from '@babylonjs/core';
-import { BALL_RADIUS, TABLE_HEIGHT, TABLE_WIDTH } from '../game/constants';
+import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
 
 export const CUE_INDICATOR_LENGTH = 0.65;
 
 export const TOP_CAMERA_ALPHA = Math.PI / 2;
-export const TOP_CAMERA_BETA = 0.32;
-export const TOP_CAMERA_RADIUS = 2.35;
+export const TOP_CAMERA_BETA = 0.12;
+export const TOP_CAMERA_RADIUS = 2.65;
 
 // how far behind/above the cue ball the camera sits, and how far down the
 // aim line it looks — kept modest so it rarely ends up outside the rails
-const BEHIND_DISTANCE = 0.34;
-const BEHIND_HEIGHT = 0.19;
-const LOOK_AHEAD_DISTANCE = 1.0;
-const LOOK_AHEAD_HEIGHT = 0.05;
+const BEHIND_DISTANCE = 1.10;
+const BEHIND_HEIGHT = 1.55;
+const LOOK_AHEAD_DISTANCE = 0.45;
+const LOOK_AHEAD_HEIGHT = 0.02;
 
 export interface TableScene {
   babylonEngine: Engine;
   scene: Scene;
   ballMeshes: Map<string, Mesh>;
-  cueIndicator: Mesh;
+  cueIndicator: TransformNode;
+  tearMesh: TransformNode;
   topCamera: ArcRotateCamera;
   behindCamera: UniversalCamera;
+  freeCamera: ArcRotateCamera;
 }
 
 const BALL_COLORS: Record<string, Color3> = {
@@ -43,7 +46,8 @@ const BALL_COLORS: Record<string, Color3> = {
 };
 
 /** Builds the shared table/lighting/camera rig used by both the solo and multiplayer canvases. */
-export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): TableScene {
+export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], spec: TableSpec = TABLE_SPECS.threecushion): TableScene {
+  const TABLE_WIDTH = spec.width, TABLE_HEIGHT = spec.height, BALL_RADIUS = spec.ballRadius;
   const babylonEngine = new Engine(canvas, true, { stencil: true });
   const scene = new Scene(babylonEngine);
 
@@ -148,21 +152,55 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): T
     ballMeshes.set(id, sphere);
   }
 
-  // --- cue direction indicator ---
-  const cueMat = new StandardMaterial('cue', scene);
-  cueMat.diffuseColor = new Color3(0.92, 0.88, 0.7);
-  cueMat.emissiveColor = new Color3(0.35, 0.3, 0.18);
-  const cueIndicator = MeshBuilder.CreateCylinder(
-    'cueIndicator',
-    { height: CUE_INDICATOR_LENGTH, diameterTop: 0.003, diameterBottom: 0.009, tessellation: 8 },
-    scene,
-  );
-  cueIndicator.material = cueMat;
+  // Local -Y is the striking end. The whole cue shares one aim/tip transform.
+  const cueIndicator = new TransformNode('cue', scene);
+  const cuePart = (name: string, from: number, to: number, near: number, far: number, color: Color3) => {
+    const material = new StandardMaterial(`${name}-material`, scene);
+    material.diffuseColor = color;
+    material.specularColor = new Color3(0.2, 0.18, 0.13);
+    const mesh = MeshBuilder.CreateCylinder(name, {height: to-from, diameterTop: far, diameterBottom: near, tessellation: 12}, scene);
+    mesh.position.y = (from+to)/2 - CUE_INDICATOR_LENGTH/2;
+    mesh.material = material;
+    mesh.parent = cueIndicator;
+  };
+  cuePart('blue-tip', 0, 0.014, 0.008, 0.008, new Color3(.09,.25,.43));
+  cuePart('ferrule', .014, .045, .008, .009, new Color3(.93,.89,.75));
+  cuePart('maple-shaft', .045, .45, .009, .015, new Color3(.74,.57,.34));
+  cuePart('dark-grip', .45, CUE_INDICATOR_LENGTH, .015, .021, new Color3(.18,.11,.08));
+
+  // Visual only: a layered cloth split, never part of the physics meshes.
+  const tearMesh = new TransformNode('cloth-tear', scene);
+  const tearMaterial = new StandardMaterial('tear-dark', scene);
+  tearMaterial.diffuseColor = new Color3(.035,.055,.039);
+  tearMaterial.emissiveColor = new Color3(.012,.018,.012);
+  const rimMaterial = new StandardMaterial('tear-edge', scene);
+  rimMaterial.diffuseColor = new Color3(.60,.69,.40);
+  for (const [name, size, y, material] of [
+    ['tear-rim', .19, .002, rimMaterial],
+    ['tear-gap', .15, .003, tearMaterial],
+  ] as const) {
+    const disc = MeshBuilder.CreateDisc(name, {radius:size/2, tessellation:9}, scene);
+    disc.parent = tearMesh; disc.rotation.x = Math.PI/2; disc.rotation.y = .18;
+    disc.position.y = y; disc.scaling.x = 1.8; disc.scaling.y = .42;
+    disc.material = material;
+  }
+  const sparkMaterial = new StandardMaterial('tear-spark-material', scene);
+  sparkMaterial.emissiveColor = new Color3(.95,.75,.31);
+  sparkMaterial.diffuseColor = new Color3(.95,.78,.38);
+  for (let index=0; index<8; index++) {
+    const angle = index * Math.PI/4;
+    const spark = MeshBuilder.CreateBox('tear-spark', {width:.04,height:.003,depth:.006}, scene);
+    spark.parent = tearMesh;
+    spark.position.set(Math.cos(angle)*.13,.008,Math.sin(angle)*.13);
+    spark.rotation.y = -angle;
+    spark.material = sparkMaterial;
+  }
+  tearMesh.setEnabled(false);
 
   // --- cameras ---
-  const topCamera = new ArcRotateCamera('top', TOP_CAMERA_ALPHA, TOP_CAMERA_BETA, TOP_CAMERA_RADIUS, Vector3.Zero(), scene);
+  const topCamera = new ArcRotateCamera('top', TOP_CAMERA_ALPHA, TOP_CAMERA_BETA, spec.width === TABLE_SPECS.fourball.width ? 2.40 : TOP_CAMERA_RADIUS, Vector3.Zero(), scene);
   topCamera.lowerRadiusLimit = 1.5;
-  topCamera.upperRadiusLimit = 3.8;
+  topCamera.upperRadiusLimit = 5.5;
   topCamera.lowerBetaLimit = 0.05;
   topCamera.upperBetaLimit = 0.9;
 
@@ -170,11 +208,71 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): T
   const behindCamera = new UniversalCamera('behind', new Vector3(0, BEHIND_HEIGHT, -0.5), scene);
   // default minZ (1) clips everything at this close range — the whole table sat inside the near plane
   behindCamera.minZ = 0.02;
+  behindCamera.fov = 1.02;
+
+  const freeCamera = new ArcRotateCamera('free', 1.1, .72, spec.width + .35, Vector3.Zero(), scene);
+  freeCamera.lowerRadiusLimit = spec.width * .72;
+  freeCamera.upperRadiusLimit = spec.width * 1.75;
+  freeCamera.lowerBetaLimit = .18;
+  freeCamera.upperBetaLimit = 1.20;
+  freeCamera.minZ = .02;
 
   scene.activeCamera = topCamera;
   topCamera.attachControl(canvas, true);
 
-  return { babylonEngine, scene, ballMeshes, cueIndicator, topCamera, behindCamera };
+  return { babylonEngine, scene, ballMeshes, cueIndicator, tearMesh, topCamera, behindCamera, freeCamera };
+}
+
+export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;serial:number} | null, now: number, started: {serial:number;at:number}): void {
+  if (!tear) { root.setEnabled(false); return; }
+  if (started.serial !== tear.serial) { started.serial = tear.serial; started.at = now; }
+  const progress = Math.min(1, (now-started.at)/650);
+  root.setEnabled(true);
+  root.position.set(tear.x, 0, tear.y);
+  const scale = .15 + .85 * (1 - Math.pow(1-progress, 3));
+  root.scaling.set(scale, 1, scale);
+  root.rotation.y = Math.sin(progress * Math.PI * 4) * .12 * (1-progress);
+  for (const mesh of root.getChildMeshes()) if (mesh.name === 'tear-spark') mesh.setEnabled(progress < .9);
+}
+
+export function resetFreeCamera(camera: ArcRotateCamera, spec: TableSpec): void {
+  camera.alpha = 1.1; camera.beta = .72; camera.radius = spec.width + .35;
+  camera.setTarget(Vector3.Zero());
+}
+
+export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: HTMLCanvasElement): void {
+  const aspect = Math.max(.35, canvas.clientWidth / Math.max(1, canvas.clientHeight));
+  const portrait = aspect < .9;
+  camera.alpha = portrait ? 0 : TOP_CAMERA_ALPHA;
+  const base = spec.width === TABLE_SPECS.fourball.width ? 2.40 : TOP_CAMERA_RADIUS;
+  const horizontalSize = portrait ? spec.height : spec.width;
+  const verticalSize = portrait ? spec.width : spec.height;
+  const horizontalRadius = (horizontalSize + .28) / (2 * Math.tan(camera.fov/2) * aspect);
+  const verticalRadius = (verticalSize + .28) / (2 * Math.tan(camera.fov/2));
+  camera.radius = Math.min(5.5, Math.max(base, horizontalRadius, verticalRadius));
+}
+
+export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: string): number}, spec: TableSpec): void {
+  const delta = (positive: string, negative: string) => input.seconds(positive) - input.seconds(negative);
+  camera.alpha += delta('l','h') * .9;
+  camera.beta = Math.max(.18, Math.min(1.20, camera.beta + delta('k','i') * .6));
+  camera.radius = Math.max(spec.width*.72, Math.min(spec.width*1.75, camera.radius + delta('[',']') * 1.2));
+  const target = camera.target.clone();
+  target.x = Math.max(-spec.width*.42, Math.min(spec.width*.42, target.x + delta('o','u')*.5));
+  target.z = Math.max(-spec.height*.42, Math.min(spec.height*.42, target.z + delta('n','j')*.5));
+  camera.setTarget(target);
+}
+
+export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0): void {
+  const dx = Math.cos(angle), dz = Math.sin(angle);
+  const centreDistance = radius + CUE_INDICATOR_LENGTH * Math.cos(elevation) / 2 + .006 + stroke;
+  cue.position.set(
+    x - dx * centreDistance - dz * side * radius * .35,
+    radius + top * radius * .35 + CUE_INDICATOR_LENGTH * Math.sin(elevation) / 2,
+    z - dz * centreDistance + dx * side * radius * .35,
+  );
+  cue.rotation.y = -angle;
+  cue.rotation.z = Math.PI / 2 - elevation;
 }
 
 /** Positions the camera behind the cue ball, looking down the current aim line. */
@@ -182,5 +280,5 @@ export function updateBehindCamera(camera: UniversalCamera, cueBallX: number, cu
   const dirX = Math.cos(aimAngle);
   const dirY = Math.sin(aimAngle);
   camera.position.set(cueBallX - dirX * BEHIND_DISTANCE, BEHIND_HEIGHT, cueBallY - dirY * BEHIND_DISTANCE);
-  camera.setTarget(new Vector3(cueBallX + dirX * LOOK_AHEAD_DISTANCE, LOOK_AHEAD_HEIGHT, cueBallY + dirY * LOOK_AHEAD_DISTANCE));
+  camera.setTarget(new Vector3((cueBallX + dirX * LOOK_AHEAD_DISTANCE) * .25, LOOK_AHEAD_HEIGHT, (cueBallY + dirY * LOOK_AHEAD_DISTANCE) * .25));
 }

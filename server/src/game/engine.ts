@@ -1,8 +1,9 @@
-import { FIXED_RED_SPOT_1, FIXED_RED_SPOT_2, FIXED_RED_SPOT_SOLO, generateBreakPositions } from './breakSetup';
-import { MAX_SHOT_SPEED, PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Y, PLAY_MAX_Y } from './constants';
+import { createFourBallBreak, generateBreakPositions } from './breakSetup';
+import { MAX_SHOT_SPEED } from './constants';
 import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
+import { TABLE_SPECS } from './tableSpec';
 import { evaluateFourBallShot, evaluateThreeCushionShot } from './rules';
-import type { GameMode, PlayerConfig, PlayerRuntime, ShotInput, ShotOutcome } from './types';
+import type { GameMode, MatchResult, PlayerConfig, PlayerRuntime, ShotInput, ShotOutcome } from './types';
 import { fromAngle, scale } from './vec2';
 
 const WHITE = 'white';
@@ -22,38 +23,29 @@ export class BilliardsEngine {
   private events: PhysicsEvent[] = [];
   winnerIndex: number | null = null;
   lastOutcome: ShotOutcome | null = null;
+  result: MatchResult | null = null;
+  tear: { x: number; y: number; serial: number } | null = null;
+  private tearSerial = 0;
 
   constructor(mode: GameMode, p0: PlayerConfig, p1?: PlayerConfig, extra: PlayerConfig[] = []) {
     this.mode = mode;
     this.practice = !p1;
     this.players = [p0, ...(p1 ? [p1, ...extra] : [])].map((config, i) => ({
-      config, score: 0, cueBallId: i % 2 === 0 ? WHITE : YELLOW, reachedTarget: false, won: false,
+      config, score: 0, cueBallId: i % 2 === 0 ? WHITE : YELLOW, reachedTarget: false, won: false, forfeited: false, forfeitReason: null,
     }));
     this.setupBreak();
   }
 
-  /** Rolls the two cue balls from opposite corners into each other; result = match start layout. Not scored. */
+  /** Opening motion is never scored. Online rooms simulate it only on the server. */
   setupBreak(): void {
-    const [posA, posB] = generateBreakPositions();
-    const white = createBall(WHITE, posA);
-    const yellow = createBall(YELLOW, posB);
-
     if (this.mode === 'fourball') {
-      const red1 = createBall(RED1, FIXED_RED_SPOT_1);
-      const red2 = createBall(RED2, FIXED_RED_SPOT_2);
-      this.balls = [white, yellow, red1, red2];
+      this.balls = createFourBallBreak(TABLE_SPECS.fourball);
     } else {
-      const red1 = createBall(RED1, FIXED_RED_SPOT_SOLO);
-      this.balls = [white, yellow, red1];
+      const spec = TABLE_SPECS.threecushion;
+      const [posA, posB] = generateBreakPositions(spec);
+      this.balls = [createBall(WHITE, posA, spec.ballRadius), createBall(YELLOW, posB, spec.ballRadius), createBall(RED1, {x:0,y:0}, spec.ballRadius)];
     }
     this.opening = this.mode === 'fourball';
-    if (this.opening) {
-      white.pos = {x: PLAY_MIN_X + 0.15, y: PLAY_MIN_Y + 0.15};
-      yellow.pos = {x: PLAY_MAX_X - 0.15, y: PLAY_MAX_Y - 0.15};
-      const distance = Math.hypot(white.pos.x, white.pos.y);
-      white.vel = {x: -white.pos.x / distance * 2.1, y: -white.pos.y / distance * 2.1};
-      yellow.vel = {x: -white.vel.x, y: -white.vel.y};
-    }
     this.events = [];
     this.moving = this.opening;
     this.elapsed = 0;
@@ -74,7 +66,37 @@ export class BilliardsEngine {
   }
 
   canShoot(): boolean {
-    return !this.moving && this.winnerIndex === null;
+    return !this.moving && this.winnerIndex === null && (!this.tear || !this.practice) && !this.getCurrentPlayer().forfeited;
+  }
+
+  /** Steep cue, low tip and enough force to contact the cloth. */
+  static isDigShot(input: ShotInput): boolean {
+    return Number.isFinite(input?.elevation) && (input.elevation ?? 0) >= .28 && input.spinTop <= -.55 && input.power >= .35;
+  }
+
+  private advanceTurn(): void {
+    for (let next = 1; next <= this.players.length; next++) {
+      const index = (this.turnIndex + next) % this.players.length;
+      if (!this.players[index].forfeited) { this.turnIndex = index; return; }
+    }
+  }
+
+  private finish(reason: MatchResult['reason'], winnerIndex: number): void {
+    if (this.result) return;
+    this.winnerIndex = winnerIndex;
+    this.players[winnerIndex].won = true;
+    this.result = { reason, winnerIndex, forfeitedIndexes: this.players.flatMap((player, index) => player.forfeited ? [index] : []), forfeitReasons: this.players.map(player => player.forfeitReason), scores: this.players.map(player => player.score), names: this.players.map(player => player.config.name) };
+  }
+
+  forfeitPlayer(index: number, reason: 'cloth-tear' | 'quit'): void {
+    if (this.result || !this.players[index] || this.players[index].forfeited) return;
+    this.players[index].forfeited = true;
+    this.players[index].forfeitReason = reason;
+    this.moving = false;
+    this.lastOutcome = { kind: reason === 'cloth-tear' ? 'cloth-tear' : 'miss', message: reason === 'cloth-tear' ? `${this.players[index].config.name} 천 파손 · 몰수패` : `${this.players[index].config.name} 기권` };
+    const remaining = this.players.flatMap((player, i) => player.forfeited ? [] : [i]);
+    if (remaining.length === 1) this.finish(reason, remaining[0]);
+    else if (this.turnIndex === index) this.advanceTurn();
   }
 
   /** Cushion contacts the current shooter's cue ball has made so far in the shot still in flight. */
@@ -88,10 +110,16 @@ export class BilliardsEngine {
     return count;
   }
 
-  shoot(input: ShotInput): boolean {
+  shoot(input: ShotInput, tear = false): boolean {
     if (!this.canShoot()) return false;
     if (!input || ![input.angleRad, input.power, input.spinTop, input.spinSide, input.elevation ?? 0].every(Number.isFinite)) return false;
     const cue = this.getBall(this.getCurrentPlayer().cueBallId);
+    if (tear && BilliardsEngine.isDigShot(input)) {
+      this.tear = { x: cue.pos.x, y: cue.pos.y, serial: ++this.tearSerial };
+      if (this.practice) this.lastOutcome = {kind:'cloth-tear', message:'천이 찢어졌습니다 · R 키로 새 테이블'};
+      else this.forfeitPlayer(this.turnIndex, 'cloth-tear');
+      return true;
+    }
     const dir = fromAngle(input.angleRad);
     const speed = Math.max(0.05, Math.min(1, input.power)) * MAX_SHOT_SPEED;
     const elevation = Math.max(0, Math.min(0.35, input.elevation ?? 0));
@@ -105,6 +133,7 @@ export class BilliardsEngine {
     };
     cue.state = 'sliding';
     cue.spin = { top: spinTop, side: spinSide };
+    this.tear = null;
     this.events = [];
     this.elapsed = 0;
     this.moving = true;
@@ -114,8 +143,8 @@ export class BilliardsEngine {
 
   /** Advance physics by dt seconds. Returns true if a shot just resolved this call. */
   step(dt: number): boolean {
-    if (!this.moving) return false;
-    stepPhysics(this.balls, dt, this.elapsed, this.events);
+    if (!this.moving || this.tear) return false;
+    stepPhysics(this.balls, dt, this.elapsed, this.events, TABLE_SPECS[this.mode]);
     this.elapsed += dt;
     if (!isMoving(this.balls)) {
       this.moving = false;
@@ -134,14 +163,13 @@ export class BilliardsEngine {
       const result = evaluateFourBallShot(this.events, player.cueBallId, oppositeCue, [RED1, RED2]);
       if (result.foul) {
         this.lastOutcome = { kind: 'foul', message: `${player.config.name} 파울 (상대 수구 접촉)${this.practice ? ' · 계속 연습' : ' - 턴 교대'}` };
-        this.turnIndex = (this.turnIndex + 1) % this.players.length;
+        this.advanceTurn();
       } else if (result.scored) {
         player.score += 1;
         if (player.score >= player.config.targetScore) {
           player.reachedTarget = true;
           if (result.cushionCount >= player.config.finishCushionMin) {
-            player.won = true;
-            this.winnerIndex = this.turnIndex;
+            this.finish('target-score', this.turnIndex);
             this.lastOutcome = { kind: 'finish-win', message: `${player.config.name} 마무리 성공! 승리!` };
             return;
           }
@@ -155,7 +183,7 @@ export class BilliardsEngine {
         // scoring keeps the turn
       } else {
         this.lastOutcome = { kind: 'miss', message: `${player.config.name} 미스${this.practice ? ' · 계속 연습' : ' - 턴 교대'}` };
-        this.turnIndex = (this.turnIndex + 1) % this.players.length;
+        this.advanceTurn();
       }
     } else {
       const targets: [string, string] = [oppositeCue, RED1];
@@ -163,8 +191,7 @@ export class BilliardsEngine {
       if (result.scored) {
         player.score += 1;
         if (player.score >= player.config.targetScore) {
-          player.won = true;
-          this.winnerIndex = this.turnIndex;
+          this.finish('target-score', this.turnIndex);
           this.lastOutcome = { kind: 'finish-win', message: `${player.config.name} ${player.config.targetScore}점 달성! 승리!` };
           return;
         }
@@ -174,7 +201,7 @@ export class BilliardsEngine {
         };
       } else {
         this.lastOutcome = { kind: 'miss', message: `${player.config.name} 미스${this.practice ? ' · 계속 연습' : ' - 턴 교대'}` };
-        this.turnIndex = (this.turnIndex + 1) % this.players.length;
+        this.advanceTurn();
       }
     }
   }

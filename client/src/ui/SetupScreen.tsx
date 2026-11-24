@@ -55,7 +55,7 @@ export function SetupScreen({ onStart }: { onStart: (mode: GameMode, p0: PlayerC
         )}
 
         <p className="setup-note">
-          시작 시 두 수구가 대각선 양쪽에서 굴러와 충돌 후 멈춘 위치가 경기 시작 배치로 사용됩니다. (득점/파울 미포함)
+          {mode === 'fourball' ? '시작 시 대각선 양쪽의 수구·빨간 공 두 쌍이 굴러와 공을 깹니다.' : '시작 배치를 정한 뒤 세 공으로 연습합니다.'} 시작 연출은 득점·파울에 포함되지 않습니다.
         </p>
 
         <button className="start-btn" onClick={start}>

@@ -1,53 +1,53 @@
-import { MAX_HEADLESS_STEPS, PHYSICS_DT, PLAY_MAX_X, PLAY_MAX_Y, PLAY_MIN_X, PLAY_MIN_Y } from './constants';
-import { createBall, isMoving, stepPhysics, type PhysicsEvent } from './physics';
+import { MAX_HEADLESS_STEPS, PHYSICS_DT } from './constants';
+import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
+import { ballBounds, type TableSpec } from './tableSpec';
 import { v2, type Vec2 } from './vec2';
 
-/**
- * Rolls two balls from opposite diagonal corners toward the center so they
- * collide and settle. The resting positions become the starting layout for
- * the two cue balls. Not part of scoring/fouls.
- */
-export function generateBreakPositions(): [Vec2, Vec2] {
-  const marginX = (PLAY_MAX_X - PLAY_MIN_X) * 0.12;
-  const marginY = (PLAY_MAX_Y - PLAY_MIN_Y) * 0.12;
+function normalizeTo(target: Vec2, from: Vec2): Vec2 {
+  const dx = target.x - from.x, dy = target.y - from.y;
+  const length = Math.hypot(dx, dy) || 1;
+  return { x: dx / length, y: dy / length };
+}
 
-  const cornerA = v2(PLAY_MIN_X + marginX, PLAY_MIN_Y + marginY);
-  const cornerB = v2(PLAY_MAX_X - marginX, PLAY_MAX_Y - marginY);
-
-  const a = createBall('breakA', cornerA);
-  const b = createBall('breakB', cornerB);
-
-  // aim roughly at each other with a slight randomized offset so the result
-  // isn't perfectly deterministic every match
-  const jitter = () => (Math.random() - 0.5) * 0.35;
-  const center = v2(jitter() * 0.3, jitter() * 0.3);
-
-  const dirA = normalizeTo(center, a.pos);
-  const dirB = normalizeTo(center, b.pos);
-  const speed = 2.1;
-  a.vel = { x: dirA.x * speed, y: dirA.y * speed };
-  b.vel = { x: dirB.x * speed, y: dirB.y * speed };
-
-  const balls = [a, b];
-  const events: PhysicsEvent[] = [];
-  let steps = 0;
-  let elapsed = 0;
-  while (isMoving(balls) && steps < MAX_HEADLESS_STEPS) {
-    stepPhysics(balls, PHYSICS_DT, elapsed, events);
-    elapsed += PHYSICS_DT;
-    steps += 1;
+/** Both corner pairs move toward each other; the server alone runs this for online rooms. */
+export function createFourBallBreak(spec: TableSpec): Ball[] {
+  const bounds = ballBounds(spec);
+  const corner = v2(bounds.minX + 0.16, bounds.minY + 0.14);
+  const opposite = v2(bounds.maxX - 0.16, bounds.maxY - 0.14);
+  const balls = [
+    createBall('white', corner, spec.ballRadius),
+    createBall('red1', v2(corner.x + 0.10, corner.y + 0.04), spec.ballRadius),
+    createBall('yellow', opposite, spec.ballRadius),
+    createBall('red2', v2(opposite.x - 0.10, opposite.y - 0.04), spec.ballRadius),
+  ];
+  for (const ball of balls) {
+    const target = v2((Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.16);
+    const direction = normalizeTo(target, ball.pos);
+    const speed = 1.65 + Math.random() * 0.35;
+    ball.vel = { x: direction.x * speed, y: direction.y * speed };
+    ball.angular = { x: -ball.vel.y / ball.radius, y: 0, z: ball.vel.x / ball.radius };
+    ball.state = 'rolling';
   }
+  return balls;
+}
 
+/** Three-cushion's existing two-cue-ball opening settles before the red is placed. */
+export function generateBreakPositions(spec: TableSpec): [Vec2, Vec2] {
+  const bounds = ballBounds(spec);
+  const cornerA = v2(bounds.minX + spec.width * 0.12, bounds.minY + spec.height * 0.12);
+  const cornerB = v2(bounds.maxX - spec.width * 0.12, bounds.maxY - spec.height * 0.12);
+  const a = createBall('breakA', cornerA, spec.ballRadius);
+  const b = createBall('breakB', cornerB, spec.ballRadius);
+  const target = v2((Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.1);
+  for (const ball of [a, b]) {
+    const dir = normalizeTo(target, ball.pos);
+    ball.vel = { x: dir.x * 2.1, y: dir.y * 2.1 };
+    ball.angular = { x: -ball.vel.y / ball.radius, y: 0, z: ball.vel.x / ball.radius };
+    ball.state = 'rolling';
+  }
+  const balls = [a, b], events: PhysicsEvent[] = [];
+  for (let step = 0; isMoving(balls) && step < MAX_HEADLESS_STEPS; step++) {
+    stepPhysics(balls, PHYSICS_DT, step * PHYSICS_DT, events, spec);
+  }
   return [a.pos, b.pos];
 }
-
-function normalizeTo(target: Vec2, from: Vec2): Vec2 {
-  const dx = target.x - from.x;
-  const dy = target.y - from.y;
-  const len = Math.sqrt(dx * dx + dy * dy) || 1;
-  return { x: dx / len, y: dy / len };
-}
-
-export const FIXED_RED_SPOT_1 = v2(PLAY_MAX_X * 0.5, 0);
-export const FIXED_RED_SPOT_2 = v2(-PLAY_MAX_X * 0.5, 0);
-export const FIXED_RED_SPOT_SOLO = v2(0, 0);

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameMode, ShotInput } from '../game/types';
 import type { ClientMessage, ServerMessage } from './protocol';
 import type { RoomSnapshot } from './types';
@@ -12,6 +12,7 @@ function serverUrl(): string {
 }
 
 export function useRoom() {
+  const savedSession = useRef<{roomId:string;sessionId:string} | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -37,6 +38,8 @@ export function useRoom() {
       const msg: ServerMessage = JSON.parse(ev.data);
       if (msg.type === 'joined') {
         setSessionId(msg.sessionId);
+        savedSession.current = {roomId:msg.roomId, sessionId:msg.sessionId};
+        sessionStorage.setItem('damapan-room', JSON.stringify(savedSession.current));
       } else if (msg.type === 'snapshot') {
         setSnapshot(msg.data as RoomSnapshot);
       } else if (msg.type === 'error') {
@@ -44,6 +47,13 @@ export function useRoom() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    let saved: {roomId:string;sessionId:string} | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem('damapan-room') || 'null'); } catch { /* old data */ }
+    savedSession.current = saved;
+    if (saved) ensureSocket(() => wsRef.current?.send(JSON.stringify({type:'resume', ...saved})));
+  }, [ensureSocket]);
 
   const send = useCallback((msg: ClientMessage) => {
     wsRef.current?.send(JSON.stringify(msg));
@@ -66,15 +76,19 @@ export function useRoom() {
   );
 
   const setReady = useCallback((ready: boolean) => send({ type: 'ready', ready }), [send]);
-  const shoot = useCallback((input: ShotInput) => send({ type: 'shoot', input }), [send]);
+  const shoot = useCallback((input: ShotInput) => send({ type: 'shoot', input, shotId: crypto.randomUUID() }), [send]);
   const restart = useCallback(() => send({ type: 'restart' }), [send]);
+  const rematchReady = useCallback((ready: boolean) => send({type:'rematchReady', ready}), [send]);
+  const returnLobby = useCallback(() => send({type:'returnLobby'}), [send]);
 
   const disconnect = useCallback(() => {
     wsRef.current?.close();
     wsRef.current = null;
     setSnapshot(null);
     setSessionId(null);
+    savedSession.current = null;
+    sessionStorage.removeItem('damapan-room');
   }, []);
 
-  return { snapshot, sessionId, error, connecting, createRoom, joinRoom, setConfig, setReady, shoot, restart, disconnect };
+  return { snapshot, sessionId, error, connecting, createRoom, joinRoom, setConfig, setReady, shoot, restart, rematchReady, returnLobby, disconnect };
 }

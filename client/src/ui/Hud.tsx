@@ -47,7 +47,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
         </div>
       </div>
 
-      <div className="contact-panel" aria-label="첫 충돌 두께 보조">
+      {snap.aimHint && <div className="contact-panel" aria-label="첫 충돌 두께 보조">
         <div className="contact-panel-title">첫 충돌</div>
         {snap.aimHint ? (
           <>
@@ -58,9 +58,9 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
             </svg>
             <div className="contact-panel-caption">{snap.aimHint.target === 'red' ? '빨간 공' : snap.aimHint.target === 'white' ? '흰 공' : '노란 공'}</div>
           </>
-        ) : <div className="contact-panel-empty">첫 접촉 표시 없음</div>}
+        ) : null}
         <div className="contact-panel-note">첫 쿠션 전 직선 기준 · 횡회전 제외</div>
-      </div>
+      </div>}
       <div className="hud-dock">
         <div className="hud-dock-row">
           <div className="hud-power">
@@ -81,10 +81,10 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
           </div>
 
           <div className="hud-camera-pill">큐 높이 {Math.round(snap.elevation*180/Math.PI)}° · Q/E</div>
-          <div className="hud-camera-pill">{snap.cameraMode === 'top' ? '탑뷰' : '수구 뒤 시점'} · C</div>
+          {snap.elevation >= .28 && snap.spinTop <= -.55 && snap.power >= .35 && <div className="hud-camera-pill dig-warning">찍어치기 · 천 파손 1%</div>}
+          <div className="hud-camera-pill">{snap.cameraMode === 'top' ? '탑뷰' : snap.cameraMode === 'behind' ? '수구 뒤' : '자유 시점'} · C</div>
         </div>
 
-        <div className="hud-help">←→ 조준 · Shift+←→ 미세조준 · ↑↓ 파워 · W/S 상하당점 · A/D 좌우당점 · Q/E 큐 높이 · X 당점초기화 · Space 샷</div>
       </div>
     </div>
   );
@@ -94,15 +94,15 @@ function PlayerPlate({ index, snap, align }: { index: number; snap: HudSnapshot;
   const finishMin = snap.finishCushionMins[index];
   const showFinishHint = snap.mode === 'fourball';
   return (
-    <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${align === 'right' ? 'align-right' : ''}`}>
-      <span className="player-plate-name">{snap.playerNames[index]} · {index % 2 === 0 ? '흰 공' : '노란 공'}{snap.turnIndex === index && <small> · 현재 턴</small>}</span>
+    <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${snap.forfeited[index] ? 'forfeited' : ''} ${align === 'right' ? 'align-right' : ''}`}>
+      <span className="player-plate-name"><i className={`score-ball ${index % 2 === 0 ? 'white' : 'yellow'}`} />{snap.playerNames[index]}{snap.turnIndex === index && <small> · 차례</small>}</span>
       <span className="player-plate-score">
-        {snap.scores[index]}
+        <span key={snap.scores[index]} className="score-digit">{snap.scores[index]}</span>
         <span className="player-plate-target">/{snap.targets[index]}</span>
       </span>
-      <span className="player-plate-remaining">남은 점수 <strong>{Math.max(0, snap.targets[index] - snap.scores[index])}</strong></span>
+      {snap.forfeited[index] && <span className="player-plate-finish">몰수패 · 턴 제외</span>}
       {showFinishHint && (
-        <span className={`player-plate-finish ${snap.reachedTarget[index] ? 'ready' : ''}`}>마무리 쿠션 {finishMin}+</span>
+        <span className={`player-plate-finish ${snap.reachedTarget[index] ? 'ready' : ''}`}>◇ {snap.reachedTarget[index] ? '마무리' : '목표 후'} · 쿠션 {finishMin}+</span>
       )}
     </div>
   );

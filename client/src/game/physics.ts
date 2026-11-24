@@ -1,16 +1,12 @@
 import {
-  BALL_RADIUS,
   BALL_RESTITUTION,
   CUSHION_RESTITUTION,
   CUSHION_SPIN_DEFLECTION,
   CUSHION_SPIN_LOSS,
-  PLAY_MAX_X,
-  PLAY_MAX_Y,
-  PLAY_MIN_X,
-  PLAY_MIN_Y,
   ROLLING_FRICTION,
   STOP_SPEED_EPS,
 } from './constants';
+import { ballBounds, TABLE_SPECS, type TableSpec } from './tableSpec';
 import { add, length, scale, sub, type Vec2 } from './vec2';
 
 export interface Spin {
@@ -35,8 +31,8 @@ export type PhysicsEvent =
   | { type: 'ball-ball'; a: string; b: string; t: number }
   | { type: 'cushion'; ball: string; rail: 'left' | 'right' | 'top' | 'bottom'; t: number };
 
-export function createBall(id: string, pos: Vec2): Ball {
-  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius: BALL_RADIUS, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary' };
+export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecushion.ballRadius): Ball {
+  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary' };
 }
 
 export function isMoving(balls: Ball[]): boolean {
@@ -44,7 +40,7 @@ export function isMoving(balls: Ball[]): boolean {
 }
 
 /** Advance the whole table by one fixed timestep. Appends any collision events to `events`. */
-export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: PhysicsEvent[]): void {
+export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: PhysicsEvent[], spec: TableSpec = TABLE_SPECS.threecushion): void {
   for (const ball of balls) {
     const r = ball.radius;
     const slip = {x: ball.vel.x - ball.angular.z*r, y: ball.vel.y + ball.angular.x*r};
@@ -86,27 +82,28 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
 
   // cushions
   for (const ball of balls) {
-    if (ball.pos.x < PLAY_MIN_X) {
-      ball.pos.x = PLAY_MIN_X;
+    const bounds = ballBounds(spec, ball.radius);
+    if (ball.pos.x < bounds.minX) {
+      ball.pos.x = bounds.minX;
       ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
       ball.vel.y += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'left', t: elapsed });
-    } else if (ball.pos.x > PLAY_MAX_X) {
-      ball.pos.x = PLAY_MAX_X;
+    } else if (ball.pos.x > bounds.maxX) {
+      ball.pos.x = bounds.maxX;
       ball.vel.x = -ball.vel.x * CUSHION_RESTITUTION;
       ball.vel.y -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'right', t: elapsed });
     }
-    if (ball.pos.y < PLAY_MIN_Y) {
-      ball.pos.y = PLAY_MIN_Y;
+    if (ball.pos.y < bounds.minY) {
+      ball.pos.y = bounds.minY;
       ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
       ball.vel.x -= ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
       events.push({ type: 'cushion', ball: ball.id, rail: 'top', t: elapsed });
-    } else if (ball.pos.y > PLAY_MAX_Y) {
-      ball.pos.y = PLAY_MAX_Y;
+    } else if (ball.pos.y > bounds.maxY) {
+      ball.pos.y = bounds.maxY;
       ball.vel.y = -ball.vel.y * CUSHION_RESTITUTION;
       ball.vel.x += ball.angular.y * ball.radius * CUSHION_SPIN_DEFLECTION;
       ball.angular.y *= CUSHION_SPIN_LOSS; ball.state = 'sliding';
@@ -132,7 +129,7 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
         const relVel = sub(a.vel, b.vel);
         const sep = relVel.x * normal.x + relVel.y * normal.y;
         if (sep > 0) {
-          const impulse = sep * BALL_RESTITUTION;
+          const impulse = sep * (1 + BALL_RESTITUTION) / 2;
           a.vel = sub(a.vel, scale(normal, impulse));
           b.vel = add(b.vel, scale(normal, impulse));
 

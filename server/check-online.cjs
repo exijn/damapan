@@ -43,7 +43,7 @@ const connect = async () => {
   for(let shot=0;shot<count;shot++) {
    const before=a.snapshot;
    const shooter=group.find(c=>c.id===before.turnSessionId);
-   shooter.send({type:'shoot',input:{angleRad:0.4,power:0.05,spinTop:shot===0?.3:0,spinSide:shot===0?.2:0,elevation:shot===0?.2:0}});
+   shooter.send({type:'shoot',shotId:`${mode}-${count}-${shot}`,input:{angleRad:0.4,power:0.05,spinTop:shot===0?.3:0,spinSide:shot===0?.2:0,elevation:shot===0?.2:0}});
    await wait(()=>a.snapshot.moving);
    await wait(()=>group.every(c=>!c.snapshot.moving && c.snapshot.lastOutcome));
    for(const c of group) { assert.deepEqual(c.snapshot.balls,a.snapshot.balls); assert.deepEqual(c.snapshot.players,a.snapshot.players); assert.equal(c.snapshot.turnIndex,a.snapshot.turnIndex); }
