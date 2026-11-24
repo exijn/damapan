@@ -21,7 +21,13 @@ const RAIL_THICKNESS = .07;
 // The cushion nose is at the physics boundary. The wooden cap begins behind
 // a narrow cloth-covered apron, leaving room for a real 11 mm cue tip.
 export const RAIL_SETBACK = .012;
+const CUSHION_SHOULDER_HEIGHT = .034;
 const cueClearanceCache = new WeakMap<TransformNode, { key: string; tilt: number }>();
+
+function cushionHeight(distanceOutsidePlay: number): number {
+  const u = Math.max(0, Math.min(1, distanceOutsidePlay / RAIL_SETBACK));
+  return CUSHION_SHOULDER_HEIGHT * u ** 5;
+}
 
 export const TOP_CAMERA_ALPHA = Math.PI / 2;
 export const TOP_CAMERA_BETA = 0.12;
@@ -85,17 +91,58 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   floor.material = floorMat;
 
   // --- table ---
+  const isMedium = spec.width === TABLE_SPECS.fourball.width;
   const cloth = new StandardMaterial('cloth', scene);
-  cloth.diffuseColor = new Color3(0.063, 0.32, 0.15);
-  cloth.specularColor = new Color3(0.03, 0.05, 0.03);
-  const ground = MeshBuilder.CreateGround('table', { width: TABLE_WIDTH + 0.12, height: TABLE_HEIGHT + 0.12 }, scene);
+  cloth.diffuseColor = isMedium ? new Color3(.035, .33, .45) : new Color3(.045, .19, .47);
+  cloth.specularColor = new Color3(.018, .025, .035);
+  const ground = MeshBuilder.CreateGround('table-cloth', { width: TABLE_WIDTH, height: TABLE_HEIGHT }, scene);
   ground.material = cloth;
 
+  const cushionMat = new StandardMaterial('cushion-cloth', scene);
+  cushionMat.diffuseColor = isMedium ? new Color3(.024, .26, .37) : new Color3(.028, .15, .37);
+  cushionMat.specularColor = new Color3(.025, .035, .045);
+  // The inner edge of each cushion is exactly the physics boundary. Its soft
+  // rounded shoulder rises outside play, before the wooden rail begins.
+  for (const sign of [-1, 1]) {
+    const longPaths: Vector3[][] = [], shortPaths: Vector3[][] = [];
+    for (let step = 0; step <= 8; step++) {
+      const u = step / 8, y = cushionHeight(u * RAIL_SETBACK) + .0005;
+      longPaths.push([
+        new Vector3(-TABLE_WIDTH / 2, y, sign * (TABLE_HEIGHT / 2 + u * RAIL_SETBACK)),
+        new Vector3(TABLE_WIDTH / 2, y, sign * (TABLE_HEIGHT / 2 + u * RAIL_SETBACK)),
+      ]);
+      shortPaths.push([
+        new Vector3(sign * (TABLE_WIDTH / 2 + u * RAIL_SETBACK), y, -TABLE_HEIGHT / 2),
+        new Vector3(sign * (TABLE_WIDTH / 2 + u * RAIL_SETBACK), y, TABLE_HEIGHT / 2),
+      ]);
+    }
+    MeshBuilder.CreateRibbon('long-cushion', { pathArray: longPaths, sideOrientation: Mesh.DOUBLESIDE }, scene).material = cushionMat;
+    MeshBuilder.CreateRibbon('short-cushion', { pathArray: shortPaths, sideOrientation: Mesh.DOUBLESIDE }, scene).material = cushionMat;
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const corner = MeshBuilder.CreateGround('cloth-cushion-corner', { width: RAIL_SETBACK, height: RAIL_SETBACK }, scene);
+    corner.position.set(sx * (TABLE_WIDTH / 2 + RAIL_SETBACK / 2), .001, sz * (TABLE_HEIGHT / 2 + RAIL_SETBACK / 2));
+    corner.material = cushionMat;
+  }
+
   const railMat = new StandardMaterial('rail', scene);
-  railMat.diffuseColor = new Color3(0.26, 0.15, 0.075);
-  railMat.specularColor = new Color3(0.35, 0.28, 0.16);
-  railMat.specularPower = 48;
-  const railHeight = RAIL_HEIGHT;
+  railMat.diffuseColor = isMedium ? new Color3(.12, .085, .065) : new Color3(.055, .066, .082);
+  railMat.specularColor = new Color3(.19, .17, .15);
+  railMat.specularPower = 72;
+  const capMat = new StandardMaterial('rail-cap', scene);
+  capMat.diffuseColor = isMedium ? new Color3(.23, .15, .10) : new Color3(.10, .12, .15);
+  capMat.specularColor = new Color3(.27, .27, .25);
+  capMat.specularPower = 88;
+  const accentMat = new StandardMaterial('frame-accent', scene);
+  accentMat.diffuseColor = isMedium ? new Color3(.42, .35, .24) : new Color3(.27, .34, .39);
+  accentMat.specularColor = new Color3(.38, .39, .38);
+  const frameMat = new StandardMaterial('cabinet', scene);
+  frameMat.diffuseColor = isMedium ? new Color3(.11, .085, .075) : new Color3(.055, .065, .083);
+  const wood = frameMat;
+  const box = (name: string, w: number, h: number, d: number, x: number, y: number, z: number, mat: StandardMaterial) => {
+    const m = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+    m.position.set(x, y, z); m.material = mat; return m;
+  };
   const railThickness = RAIL_THICKNESS;
   const railDefs: [number, number, number, number][] = [
     [0, -(TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness / 2), TABLE_WIDTH + (RAIL_SETBACK + railThickness) * 2, railThickness],
@@ -104,22 +151,53 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
     [TABLE_WIDTH / 2 + RAIL_SETBACK + railThickness / 2, 0, railThickness, TABLE_HEIGHT + RAIL_SETBACK * 2],
   ];
   for (const [x, z, w, d] of railDefs) {
-    const rail = MeshBuilder.CreateBox('rail', { width: w, height: railHeight, depth: d }, scene);
-    rail.position.set(x, railHeight / 2, z);
-    rail.material = railMat;
+    box('rail-core', w, .035, d, x, .0175, z, railMat);
+    box('polished-top-rail', w, .010, d, x, .040, z, capMat);
   }
-
-  const wood = new StandardMaterial('cabinet', scene);
-  wood.diffuseColor = new Color3(0.28, 0.17, 0.10);
-  const box = (name: string, w: number, h: number, d: number, x: number, y: number, z: number, mat: StandardMaterial) => {
-    const m = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
-    m.position.set(x, y, z); m.material = mat; return m;
-  };
-  box('cabinet', TABLE_WIDTH + 0.18, 0.20, TABLE_HEIGHT + 0.18, 0, -0.105, 0, wood);
-  for (const x of [-TABLE_WIDTH * 0.38, TABLE_WIDTH * 0.38])
-    for (const z of [-TABLE_HEIGHT * 0.38, TABLE_HEIGHT * 0.38])
-      box('leg', 0.16, 0.58, 0.16, x, -0.49, z, wood);
-  box('brace', TABLE_WIDTH * 0.8, 0.09, 0.12, 0, -0.48, 0, wood);
+  const outerX = TABLE_WIDTH / 2 + RAIL_SETBACK + railThickness;
+  const outerZ = TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness;
+  for (const sign of [-1, 1]) {
+    box('long-inlay', outerX * 2, .006, .009, 0, .039, sign * (outerZ - .006), accentMat);
+    box('short-inlay', .009, .006, TABLE_HEIGHT + RAIL_SETBACK * 2, sign * (outerX - .006), .039, 0, accentMat);
+  }
+  const sightMat = new StandardMaterial('pearl-sight', scene);
+  sightMat.diffuseColor = isMedium ? new Color3(.82, .78, .64) : new Color3(.75, .82, .85);
+  sightMat.emissiveColor = isMedium ? new Color3(.13, .12, .09) : new Color3(.10, .13, .15);
+  for (const sign of [-1, 1]) {
+    for (let index = 1; index < 8; index++) {
+      const sight = box('long-rail-diamond', .010, .0015, .010, -TABLE_WIDTH / 2 + TABLE_WIDTH * index / 8, .046, sign * (TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness * .56), sightMat);
+      sight.rotation.y = Math.PI / 4;
+    }
+    for (let index = 1; index < 4; index++) {
+      const sight = box('short-rail-diamond', .010, .0015, .010, sign * (TABLE_WIDTH / 2 + RAIL_SETBACK + railThickness * .56), .046, -TABLE_HEIGHT / 2 + TABLE_HEIGHT * index / 4, sightMat);
+      sight.rotation.y = Math.PI / 4;
+    }
+  }
+  const bedHeight = isMedium ? .16 : .19;
+  box('slate-bed-and-frame', outerX * 2 + .024, bedHeight, outerZ * 2 + .024, 0, -.005 - bedHeight / 2, 0, frameMat);
+  const apronMat = new StandardMaterial('side-apron', scene);
+  apronMat.diffuseColor = isMedium ? new Color3(.085, .067, .064) : new Color3(.045, .057, .077);
+  for (const sign of [-1, 1]) {
+    box('long-apron', outerX * 2 + .024, .14, .035, 0, -.20, sign * (outerZ + .006), apronMat);
+    box('short-apron', .035, .14, outerZ * 2, sign * (outerX + .006), -.20, 0, apronMat);
+    box('apron-pinstripe', outerX * 2, .006, .005, 0, -.15, sign * (outerZ + .025), accentMat);
+  }
+  const footMat = new StandardMaterial('leveling-foot', scene);
+  footMat.diffuseColor = isMedium ? new Color3(.34, .36, .35) : new Color3(.22, .28, .33);
+  footMat.specularColor = new Color3(.55, .55, .52);
+  const supportXs = isMedium ? [-TABLE_WIDTH * .33, TABLE_WIDTH * .33] : [-TABLE_WIDTH * .35, 0, TABLE_WIDTH * .35];
+  for (const x of supportXs) for (const z of [-(TABLE_HEIGHT / 2 + .01), TABLE_HEIGHT / 2 + .01]) {
+    const support = MeshBuilder.CreateCylinder('tapered-support', {
+      height: .47, diameterTop: isMedium ? .30 : .23, diameterBottom: isMedium ? .19 : .16, tessellation: 4,
+    }, scene);
+    support.position.set(x, -.515, z);
+    support.rotation.y = Math.PI / 4;
+    support.material = apronMat;
+    const foot = MeshBuilder.CreateCylinder('leveling-foot', { height: .03, diameter: isMedium ? .13 : .11, tessellation: 24 }, scene);
+    foot.position.set(x, -.765, z);
+    foot.material = footMat;
+  }
+  box('underframe-crossbeam', TABLE_WIDTH * .77, .075, .11, 0, -.41, 0, frameMat);
   const contact = new StandardMaterial('contact-shadow', scene);
   contact.diffuseColor = new Color3(0.08, 0.08, 0.06);
   contact.alpha = 0.18;
@@ -171,10 +249,13 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
     mesh.material = material;
     mesh.parent = cueIndicator;
   };
-  cuePart('blue-tip', 0, .008, .011, .011, new Color3(.09,.25,.43));
-  cuePart('ferrule', .008, .029, .011, .012, new Color3(.93,.89,.75));
-  cuePart('maple-shaft', .029, .96, .012, .027, new Color3(.74,.57,.34));
-  cuePart('dark-grip', .96, CUE_INDICATOR_LENGTH, .027, .030, new Color3(.18,.11,.08));
+  cuePart('leather-tip', 0, .008, .012, .012, new Color3(.12, .25, .31));
+  cuePart('ivory-ferrule', .008, .029, .012, .012, new Color3(.88, .86, .75));
+  cuePart('light-tapered-shaft', .029, .955, .012, .024, new Color3(.73, .56, .36));
+  cuePart('joint-collar', .955, .978, .024, .026, new Color3(.32, .33, .34));
+  cuePart('dark-tapered-butt', .978, 1.403, .026, .032, new Color3(.19, .11, .085));
+  cuePart('butt-end-ring', 1.403, 1.410, .032, .032, new Color3(.54, .47, .33));
+  cuePart('rubber-bumper', 1.410, CUE_INDICATOR_LENGTH, .032, .030, new Color3(.075, .073, .068));
 
   // Visual only: a layered cloth split, never part of the physics meshes.
   const tearMesh = new TransformNode('cloth-tear', scene);
@@ -300,10 +381,14 @@ export function cueRailClearance(x: number, z: number, angle: number, top: numbe
       const px = tipX - dx * d * horizontal;
       const pz = tipZ - dz * d * horizontal;
       const py = tipY + d * vertical;
-      const shaftRadius = .006 + .009 * d / CUE_INDICATOR_LENGTH;
+      const shaftRadius = .006 + .010 * d / CUE_INDICATOR_LENGTH;
       const sideRail = Math.abs(px) + shaftRadius > halfWidth && Math.abs(px) - shaftRadius < halfWidth + RAIL_THICKNESS && Math.abs(pz) - shaftRadius < halfHeight + RAIL_THICKNESS;
       const endRail = Math.abs(pz) + shaftRadius > halfHeight && Math.abs(pz) - shaftRadius < halfHeight + RAIL_THICKNESS && Math.abs(px) - shaftRadius < halfWidth + RAIL_THICKNESS;
       if ((sideRail || endRail) && py - shaftRadius < RAIL_HEIGHT + .002 && py + shaftRadius > 0) return true;
+      const acrossX = Math.abs(px) + shaftRadius - spec.width / 2;
+      const acrossZ = Math.abs(pz) + shaftRadius - spec.height / 2;
+      if (acrossX > 0 && Math.abs(px) - shaftRadius < halfWidth && Math.abs(pz) - shaftRadius < spec.height / 2 && py - shaftRadius < cushionHeight(acrossX) + .001) return true;
+      if (acrossZ > 0 && Math.abs(pz) - shaftRadius < halfHeight && Math.abs(px) - shaftRadius < spec.width / 2 && py - shaftRadius < cushionHeight(acrossZ) + .001) return true;
     }
     return false;
   };

@@ -43,10 +43,15 @@ for (const spec of Object.values(TABLE_SPECS)) for (const gap of [0,.005,.01,.02
    }
    for(let d=.002;d<CUE_INDICATOR_LENGTH;d+=.002) {
     const p=Vector3.TransformCoordinates(new Vector3(0,d-CUE_INDICATOR_LENGTH/2,0),pose);
-    const shaftRadius=.006+.009*d/CUE_INDICATOR_LENGTH;
+    const shaftRadius=.006+.010*d/CUE_INDICATOR_LENGTH;
     const hit=(Math.abs(p.x)+shaftRadius>w+RAIL_SETBACK && Math.abs(p.x)-shaftRadius<w+RAIL_SETBACK+.07 && Math.abs(p.z)-shaftRadius<h+RAIL_SETBACK+.07) ||
       (Math.abs(p.z)+shaftRadius>h+RAIL_SETBACK && Math.abs(p.z)-shaftRadius<h+RAIL_SETBACK+.07 && Math.abs(p.x)-shaftRadius<w+RAIL_SETBACK+.07);
     if(hit && p.y-shaftRadius<.045 && p.y+shaftRadius>0) throw new Error(`${spec.width} ${name} gap ${gap} top ${top} side ${side} massé ${shotElevation>0} stroke ${stroke} cue crosses rail at ${d.toFixed(3)}m, ${Math.round(elevation*180/Math.PI)} deg`);
+    const cushionX=Math.abs(p.x)+shaftRadius-w,cushionZ=Math.abs(p.z)+shaftRadius-h;
+    if(cushionX>0 && cushionX<RAIL_SETBACK && Math.abs(p.z)-shaftRadius<h && p.y-shaftRadius<.034*(cushionX/RAIL_SETBACK)**5+.0005 && p.y+shaftRadius>0)
+      throw new Error(`${spec.width} ${name} gap ${gap} top ${top} side ${side} massé ${shotElevation>0} stroke ${stroke} cue crosses long cushion at ${d.toFixed(3)}m`);
+    if(cushionZ>0 && cushionZ<RAIL_SETBACK && Math.abs(p.x)-shaftRadius<w && p.y-shaftRadius<.034*(cushionZ/RAIL_SETBACK)**5+.0005 && p.y+shaftRadius>0)
+      throw new Error(`${spec.width} ${name} gap ${gap} top ${top} side ${side} massé ${shotElevation>0} stroke ${stroke} cue crosses short cushion at ${d.toFixed(3)}m`);
    }
   }
  }
