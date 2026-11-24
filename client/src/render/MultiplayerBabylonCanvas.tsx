@@ -1,3 +1,4 @@
+import { HeldKeys } from './HeldKeys';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { BALL_RADIUS } from '../game/constants';
@@ -33,9 +34,10 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       snapshotRef.current.balls.map((b) => b.id),
     );
 
+    let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number } | null = null;
     let cameraMode: CameraMode = 'top';
 
-    const keys = new Set<string>();
+    const keys = new HeldKeys();
     let aimAngle = -Math.PI / 2;
     let power = 0.55;
     let spinTop = 0;
@@ -49,10 +51,11 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, button')) return;
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
       keys.add(e.key);
       if (e.key === ' ' && !e.repeat) {
-        if (isMyTurn()) onShoot({ angleRad: aimAngle, power, spinTop, spinSide });
+        if (isMyTurn() && !pendingShot) pendingShot = { at: performance.now(), angleRad: aimAngle, power, spinTop, spinSide };
       }
       if ((e.key === 'c' || e.key === 'C') && !e.repeat) {
         cameraMode = cameraMode === 'top' ? 'behind' : 'top';
@@ -79,22 +82,24 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     window.addEventListener('blur', clearKeys);
 
     babylonEngine.runRenderLoop(() => {
-      const dt = babylonEngine.getDeltaTime() / 1000;
       const snap = snapshotRef.current;
 
-      if (isMyTurn()) {
-        const fine = keys.has('Shift');
+      if (pendingShot && !isMyTurn()) pendingShot = null;
+      if (pendingShot && performance.now() - pendingShot.at >= 180) { onShoot(pendingShot); pendingShot = null; }
+      if (isMyTurn() && !pendingShot) {
+        const fine = keys.has('Shift') || keys.seconds('Shift') > 0;
         const aimSpeed = fine ? AIM_SPEED_FINE : AIM_SPEED;
-        if (keys.has('ArrowLeft')) aimAngle -= aimSpeed * dt;
-        if (keys.has('ArrowRight')) aimAngle += aimSpeed * dt;
-        if (keys.has('ArrowUp')) power = clamp(power + POWER_SPEED * dt, 0.05, 1);
-        if (keys.has('ArrowDown')) power = clamp(power - POWER_SPEED * dt, 0.05, 1);
-        if (keys.has('w') || keys.has('W')) spinTop = clamp(spinTop + SPIN_SPEED * dt, -1, 1);
-        if (keys.has('s') || keys.has('S')) spinTop = clamp(spinTop - SPIN_SPEED * dt, -1, 1);
-        if (keys.has('d') || keys.has('D')) spinSide = clamp(spinSide + SPIN_SPEED * dt, -1, 1);
-        if (keys.has('a') || keys.has('A')) spinSide = clamp(spinSide - SPIN_SPEED * dt, -1, 1);
+        aimAngle -= aimSpeed * keys.seconds('ArrowLeft');
+        aimAngle += aimSpeed * keys.seconds('ArrowRight');
+        power = clamp(power + POWER_SPEED * keys.seconds('ArrowUp'), 0.05, 1);
+        power = clamp(power - POWER_SPEED * keys.seconds('ArrowDown'), 0.05, 1);
+        spinTop = clamp(spinTop + SPIN_SPEED * (keys.seconds('w') + keys.seconds('W')), -1, 1);
+        spinTop = clamp(spinTop - SPIN_SPEED * (keys.seconds('s') + keys.seconds('S')), -1, 1);
+        spinSide = clamp(spinSide + SPIN_SPEED * (keys.seconds('d') + keys.seconds('D')), -1, 1);
+        spinSide = clamp(spinSide - SPIN_SPEED * (keys.seconds('a') + keys.seconds('A')), -1, 1);
       }
 
+      keys.discard();
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
         if (mesh) { mesh.position.set(ball.x, BALL_RADIUS, ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
@@ -108,7 +113,8 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         cueIndicator.setEnabled(true);
         const dirX = Math.cos(aimAngle);
         const dirY = Math.sin(aimAngle);
-        const offset = BALL_RADIUS + CUE_INDICATOR_LENGTH / 2 + 0.01;
+        const stroke = pendingShot ? Math.sin(Math.min(1, (performance.now() - pendingShot.at) / 180) * Math.PI) * 0.10 : 0;
+        const offset = BALL_RADIUS + CUE_INDICATOR_LENGTH / 2 + 0.01 + stroke;
         cueIndicator.position.set(cueBallForDisplay.x - dirX * offset, BALL_RADIUS, cueBallForDisplay.y - dirY * offset);
         cueIndicator.rotation.y = -aimAngle;
         cueIndicator.rotation.z = Math.PI / 2;
@@ -126,11 +132,11 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         mode: snap.mode,
         turnName: turnPlayer ? `${turnPlayer.name}${mine ? ' (나)' : ' (상대)'}` : '',
         turnIndex: snap.turnIndex,
-        playerNames: [snap.players[0]?.name ?? 'P1', snap.players[1]?.name ?? 'P2'],
-        scores: [snap.players[0]?.score ?? 0, snap.players[1]?.score ?? 0],
-        targets: [snap.players[0]?.targetScore ?? 0, snap.players[1]?.targetScore ?? 0],
-        finishCushionMins: [snap.players[0]?.finishCushionMin ?? 0, snap.players[1]?.finishCushionMin ?? 0],
-        reachedTarget: [snap.players[0]?.reachedTarget ?? false, snap.players[1]?.reachedTarget ?? false],
+        playerNames: snap.players.map(p => p.name),
+        scores: snap.players.map(p => p.score),
+        targets: snap.players.map(p => p.targetScore),
+        finishCushionMins: snap.players.map(p => p.finishCushionMin),
+        reachedTarget: snap.players.map(p => p.reachedTarget),
         liveCushionCount: snap.liveCushionCount,
         power,
         spinTop,

@@ -14,24 +14,24 @@ import { SetupScreen } from './ui/SetupScreen';
 type TopMode = 'menu' | 'local' | 'online';
 
 export default function App() {
-  const [topMode, setTopMode] = useState<TopMode>('menu');
+  const [topMode, setTopMode] = useState<TopMode>(() => new URLSearchParams(location.search).has('room') ? 'online' : 'menu');
 
   const [engine, setEngine] = useState<BilliardsEngine | null>(null);
   const [mode, setMode] = useState<GameMode>('fourball');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const configsRef = useRef<{ p0: PlayerConfig; p1: PlayerConfig } | null>(null);
+  const configsRef = useRef<{ p0: PlayerConfig } | null>(null);
 
   const room = useRoom();
 
-  const handleStart = (m: GameMode, p0: PlayerConfig, p1: PlayerConfig) => {
-    configsRef.current = { p0, p1 };
+  const handleStart = (m: GameMode, p0: PlayerConfig) => {
+    configsRef.current = { p0 };
     setMode(m);
-    setEngine(new BilliardsEngine(m, p0, p1));
+    setEngine(new BilliardsEngine(m, p0));
   };
 
   const handleRestart = () => {
     if (!configsRef.current) return;
-    setEngine(new BilliardsEngine(mode, configsRef.current.p0, configsRef.current.p1));
+    setEngine(new BilliardsEngine(mode, configsRef.current.p0));
   };
 
   if (topMode === 'menu') {
@@ -47,7 +47,7 @@ export default function App() {
             <span className="menu-choice-sub">로컬 · 4구 / 3구 자유 연습</span>
           </button>
           <button className="menu-choice" onClick={() => setTopMode('online')}>
-            <span className="menu-choice-title">친구와 1대1 대전</span>
+            <span className="menu-choice-title">친구와 2~4인 대전</span>
             <span className="menu-choice-sub">온라인 · 비공개 방 초대</span>
           </button>
         </div>

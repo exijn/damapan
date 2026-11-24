@@ -14,7 +14,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
     <div className="hud">
       <div className="hud-upper">
         <div className="hud-top">
-          <PlayerPlate index={0} snap={snap} />
+          {snap.playerNames.map((_, index) => <PlayerPlate key={index} index={index} snap={snap} />)}
 
           <div className="hud-center-top">
             <div className="hud-mode-pill">{snap.mode === 'fourball' ? '4구' : '3구 · 쓰리쿠션'}</div>
@@ -26,7 +26,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
             )}
           </div>
 
-          <PlayerPlate index={1} snap={snap} align="right" />
+
         </div>
 
         <div className="hud-center">
@@ -75,12 +75,12 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
   );
 }
 
-function PlayerPlate({ index, snap, align }: { index: 0 | 1; snap: HudSnapshot; align?: 'right' }) {
+function PlayerPlate({ index, snap, align }: { index: number; snap: HudSnapshot; align?: 'right' }) {
   const finishMin = snap.finishCushionMins[index];
   const showFinishHint = snap.mode === 'fourball';
   return (
     <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${align === 'right' ? 'align-right' : ''}`}>
-      <span className="player-plate-name">{snap.playerNames[index]}{snap.turnIndex === index && <small> · 현재 턴</small>}</span>
+      <span className="player-plate-name">{snap.playerNames[index]} · {index % 2 === 0 ? '흰 공' : '노란 공'}{snap.turnIndex === index && <small> · 현재 턴</small>}</span>
       <span className="player-plate-score">
         {snap.scores[index]}
         <span className="player-plate-target">/{snap.targets[index]}</span>

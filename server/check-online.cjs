@@ -24,18 +24,32 @@ const connect = async () => {
   return c;
 };
 (async () => {
-  const a = await connect(), b = await connect();
-  a.send({ type: 'create', name: 'QA-A' });
-  await wait(() => a.snapshot && a.id);
-  b.send({ type: 'join', roomId: a.snapshot.roomId, name: 'QA-B' });
-  await wait(() => b.id && a.snapshot.lobbyPlayers.length === 2);
-  a.send({ type: 'ready', ready: true }); b.send({ type: 'ready', ready: true });
-  await wait(() => a.snapshot.phase === 'playing' && b.snapshot.phase === 'playing');
-  a.send({ type: 'shoot', input: { angleRad: 0.4, power: 0.2, spinTop: 0.2, spinSide: 0.1 } });
-  await wait(() => a.snapshot.moving);
-  await wait(() => !a.snapshot.moving && !b.snapshot.moving && a.snapshot.lastOutcome && b.snapshot.lastOutcome);
-  assert.deepEqual(a.snapshot.balls, b.snapshot.balls);
-  assert.deepEqual(a.snapshot.players, b.snapshot.players);
-  assert.equal(a.snapshot.turnIndex, b.snapshot.turnIndex);
-  console.log('PASS: create, join, ready, start, shot, matching balls/scores/turn');
+ for (const [count, mode] of [2,3,4].flatMap(n => ['fourball','threecushion'].map(m => [n,m]))) {
+  const group = [];
+  for (let i=0;i<count;i++) group.push(await connect());
+  const a=group[0];
+  a.send({type:'create',name:'QA-0'});
+  await wait(() => a.id && a.snapshot);
+  a.send({type:'setConfig',mode,targetScores:[15],finishCushionMins:[1],capacity:count});
+  await wait(() => a.snapshot.capacity===count);
+  for(let i=1;i<count;i++) {
+   group[i].send({type:'join',roomId:a.snapshot.roomId,name:'QA-'+i});
+   await wait(() => group[i].id && a.snapshot.lobbyPlayers.length===i+1);
+  }
+  for(const c of group) c.send({type:'ready',ready:true});
+  await wait(() => group.every(c => c.snapshot.phase==='playing' && !c.snapshot.moving));
+  assert.equal(a.snapshot.players.length,count);
+  assert.deepEqual(a.snapshot.players.map(p=>p.cueBallId),Array.from({length:count},(_,i)=>i%2?'yellow':'white'));
+  for(let shot=0;shot<count;shot++) {
+   const before=a.snapshot;
+   const shooter=group.find(c=>c.id===before.turnSessionId);
+   shooter.send({type:'shoot',input:{angleRad:0.4,power:0.05,spinTop:0,spinSide:0}});
+   await wait(()=>a.snapshot.moving);
+   await wait(()=>group.every(c=>!c.snapshot.moving && c.snapshot.lastOutcome));
+   for(const c of group) { assert.deepEqual(c.snapshot.balls,a.snapshot.balls); assert.deepEqual(c.snapshot.players,a.snapshot.players); assert.equal(c.snapshot.turnIndex,a.snapshot.turnIndex); }
+   if(['miss','foul'].includes(a.snapshot.lastOutcome.kind)) assert.equal(a.snapshot.turnIndex,(before.turnIndex+1)%count);
+  }
+  console.log('PASS '+mode+' '+count+' players: create/join/ready/opening/shots/turns/synchronization');
+  group.forEach(c=>c.ws.close());
+ }
 })().catch(e => { console.error(e.message); process.exitCode = 1; }).finally(() => clients.forEach(c => c.ws.close()));

@@ -11,11 +11,12 @@ export interface LobbyPlayer {
 
 export interface RoomSnapshot {
   roomId: string;
+  capacity: number;
   phase: 'lobby' | 'playing' | 'finished';
   mode: GameMode;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
-  turnIndex: 0 | 1;
+  turnIndex: number;
   turnSessionId: string | null;
   moving: boolean;
   winnerIndex: number | null;

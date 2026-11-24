@@ -16,10 +16,11 @@ interface Conn {
 export class BilliardsRoom {
   roomId: string;
   private conns: Conn[] = [];
+  private capacity = 2;
   private mode: GameMode = 'fourball';
   private hostSessionId: string | null = null;
   private lobbyPlayers: LobbyPlayer[] = [];
-  private sessionIds: [string, string] | null = null;
+  private sessionIds: string[] | null = null;
   private engine: BilliardsEngine | null = null;
   private phase: 'lobby' | 'playing' | 'finished' = 'lobby';
   private simTimer: ReturnType<typeof setInterval> | null = null;
@@ -34,10 +35,11 @@ export class BilliardsRoom {
   }
 
   canJoin(): boolean {
-    return this.phase === 'lobby' && this.lobbyPlayers.length < 2;
+    return this.phase === 'lobby' && this.lobbyPlayers.length < this.capacity;
   }
 
   join(sessionId: string, ws: WebSocket, name: string): void {
+    this.lobbyPlayers.forEach(p => { p.ready = false; });
     this.conns.push({ sessionId, ws });
     if (this.lobbyPlayers.length === 0) this.hostSessionId = sessionId;
     this.lobbyPlayers.push({
@@ -57,6 +59,7 @@ export class BilliardsRoom {
     if (p) p.connected = false;
 
     if (this.phase === 'lobby') {
+      this.lobbyPlayers.forEach(p => { p.ready = false; });
       this.lobbyPlayers = this.lobbyPlayers.filter((p) => p.sessionId !== sessionId);
       if (this.hostSessionId === sessionId) this.hostSessionId = this.lobbyPlayers[0]?.sessionId ?? null;
     } else if (this.phase === 'playing') {
@@ -73,6 +76,13 @@ export class BilliardsRoom {
     switch (msg.type) {
       case 'setConfig': {
         if (sessionId !== this.hostSessionId || this.phase !== 'lobby') return;
+        if (!['fourball', 'threecushion'].includes(msg.mode)) return;
+        const capacity = msg.capacity ?? this.capacity;
+        if (![2,3,4].includes(capacity) || capacity < this.lobbyPlayers.length) return;
+        if (!Array.isArray(msg.targetScores) || !Array.isArray(msg.finishCushionMins)) return;
+        if (this.lobbyPlayers.some((_,i) => !Number.isInteger(msg.targetScores[i]) || msg.targetScores[i] < 1 || msg.targetScores[i] > 50 || !Number.isInteger(msg.finishCushionMins[i]) || msg.finishCushionMins[i] < 0 || msg.finishCushionMins[i] > 3)) return;
+        this.capacity = capacity;
+        this.lobbyPlayers.forEach(p => { p.ready = false; });
         this.mode = msg.mode;
         this.lobbyPlayers.forEach((p, i) => {
           p.targetScoreDraft = msg.targetScores[i] ?? p.targetScoreDraft;
@@ -86,7 +96,7 @@ export class BilliardsRoom {
         if (!p || this.phase !== 'lobby') return;
         p.ready = Boolean(msg.ready);
         this.broadcastSnapshot();
-        if (this.lobbyPlayers.length === 2 && this.lobbyPlayers.every((p) => p.ready)) {
+        if (this.lobbyPlayers.length === this.capacity && this.lobbyPlayers.every((p) => p.ready)) {
           this.startMatch();
         }
         return;
@@ -111,16 +121,18 @@ export class BilliardsRoom {
   }
 
   private startMatch(): void {
-    if (this.lobbyPlayers.length !== 2) return;
-    this.sessionIds = [this.lobbyPlayers[0].sessionId, this.lobbyPlayers[1].sessionId];
+    if (this.lobbyPlayers.length !== this.capacity) return;
+    this.sessionIds = this.lobbyPlayers.map(p => p.sessionId);
     const p0 = this.lobbyPlayers[0];
     const p1 = this.lobbyPlayers[1];
     this.engine = new BilliardsEngine(
       this.mode,
       { name: p0.name, targetScore: p0.targetScoreDraft, finishCushionMin: p0.finishCushionMinDraft },
       { name: p1.name, targetScore: p1.targetScoreDraft, finishCushionMin: p1.finishCushionMinDraft },
+      this.lobbyPlayers.slice(2).map(p => ({ name: p.name, targetScore: p.targetScoreDraft, finishCushionMin: p.finishCushionMinDraft })),
     );
     this.phase = 'playing';
+    if (this.engine.moving) this.startSimLoop();
     this.broadcastSnapshot();
   }
 
@@ -152,7 +164,7 @@ export class BilliardsRoom {
   }
 
   private broadcastSnapshot(): void {
-    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine);
+    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity);
     const payload: ServerMessage = { type: 'snapshot', data: snap };
     const raw = JSON.stringify(payload);
     for (const c of this.conns) {

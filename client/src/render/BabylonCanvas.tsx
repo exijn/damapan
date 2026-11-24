@@ -1,3 +1,4 @@
+import { HeldKeys } from './HeldKeys';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { BALL_RADIUS } from '../game/constants';
@@ -10,12 +11,12 @@ export type CameraMode = 'top' | 'behind';
 export interface HudSnapshot {
   mode: GameMode;
   turnName: string;
-  playerNames: [string, string];
-  turnIndex: 0 | 1;
-  scores: [number, number];
-  targets: [number, number];
-  finishCushionMins: [number, number];
-  reachedTarget: [boolean, boolean];
+  playerNames: string[];
+  turnIndex: number;
+  scores: number[];
+  targets: number[];
+  finishCushionMins: number[];
+  reachedTarget: boolean[];
   liveCushionCount: number;
   power: number;
   spinTop: number;
@@ -49,10 +50,11 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
       engine.balls.map((b) => b.id),
     );
 
+    let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number } | null = null;
     let cameraMode: CameraMode = 'top';
 
     // --- input state ---
-    const keys = new Set<string>();
+    const keys = new HeldKeys();
     let aimAngle = -Math.PI / 2; // facing toward +y initially (table "up")
     let power = 0.55;
     let spinTop = 0;
@@ -61,12 +63,11 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
     const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, button')) return;
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
       keys.add(e.key);
       if (e.key === ' ' && !e.repeat) {
-        if (engine.canShoot()) {
-          engine.shoot({ angleRad: aimAngle, power, spinTop, spinSide });
-        }
+        if (engine.canShoot() && !pendingShot) pendingShot = { at: performance.now(), angleRad: aimAngle, power, spinTop, spinSide };
       }
       if ((e.key === 'c' || e.key === 'C') && !e.repeat) {
         cameraMode = cameraMode === 'top' ? 'behind' : 'top';
@@ -98,18 +99,21 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
     babylonEngine.runRenderLoop(() => {
       const dt = babylonEngine.getDeltaTime() / 1000;
 
-      if (engine.canShoot()) {
-        const fine = keys.has('Shift');
+      if (pendingShot && performance.now() - pendingShot.at >= 180) { engine.shoot(pendingShot); pendingShot = null; }
+      if (engine.canShoot() && !pendingShot) {
+        const fine = keys.has('Shift') || keys.seconds('Shift') > 0;
         const aimSpeed = fine ? AIM_SPEED_FINE : AIM_SPEED;
-        if (keys.has('ArrowLeft')) aimAngle -= aimSpeed * dt;
-        if (keys.has('ArrowRight')) aimAngle += aimSpeed * dt;
-        if (keys.has('ArrowUp')) power = clamp(power + POWER_SPEED * dt, 0.05, 1);
-        if (keys.has('ArrowDown')) power = clamp(power - POWER_SPEED * dt, 0.05, 1);
-        if (keys.has('w') || keys.has('W')) spinTop = clamp(spinTop + SPIN_SPEED * dt, -1, 1);
-        if (keys.has('s') || keys.has('S')) spinTop = clamp(spinTop - SPIN_SPEED * dt, -1, 1);
-        if (keys.has('d') || keys.has('D')) spinSide = clamp(spinSide + SPIN_SPEED * dt, -1, 1);
-        if (keys.has('a') || keys.has('A')) spinSide = clamp(spinSide - SPIN_SPEED * dt, -1, 1);
+        aimAngle -= aimSpeed * keys.seconds('ArrowLeft');
+        aimAngle += aimSpeed * keys.seconds('ArrowRight');
+        power = clamp(power + POWER_SPEED * keys.seconds('ArrowUp'), 0.05, 1);
+        power = clamp(power - POWER_SPEED * keys.seconds('ArrowDown'), 0.05, 1);
+        spinTop = clamp(spinTop + SPIN_SPEED * (keys.seconds('w') + keys.seconds('W')), -1, 1);
+        spinTop = clamp(spinTop - SPIN_SPEED * (keys.seconds('s') + keys.seconds('S')), -1, 1);
+        spinSide = clamp(spinSide + SPIN_SPEED * (keys.seconds('d') + keys.seconds('D')), -1, 1);
+        spinSide = clamp(spinSide - SPIN_SPEED * (keys.seconds('a') + keys.seconds('A')), -1, 1);
       }
+
+      keys.discard();
 
       // fixed-step physics
       physicsAccumulator += dt;
@@ -134,7 +138,8 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
         cueIndicator.setEnabled(true);
         const dirX = Math.cos(aimAngle);
         const dirY = Math.sin(aimAngle);
-        const offset = BALL_RADIUS + CUE_INDICATOR_LENGTH / 2 + 0.01;
+        const stroke = pendingShot ? Math.sin(Math.min(1, (performance.now() - pendingShot.at) / 180) * Math.PI) * 0.10 : 0;
+        const offset = BALL_RADIUS + CUE_INDICATOR_LENGTH / 2 + 0.01 + stroke;
         cueIndicator.position.set(
           cueBall.pos.x - dirX * offset,
           BALL_RADIUS,
@@ -153,12 +158,12 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
       onHudUpdate({
         mode: engine.mode,
         turnName: currentPlayer.config.name,
-        playerNames: [engine.players[0].config.name, engine.players[1].config.name],
+        playerNames: engine.players.map(p => p.config.name),
         turnIndex: engine.turnIndex,
-        scores: [engine.players[0].score, engine.players[1].score],
-        targets: [engine.players[0].config.targetScore, engine.players[1].config.targetScore],
-        finishCushionMins: [engine.players[0].config.finishCushionMin, engine.players[1].config.finishCushionMin],
-        reachedTarget: [engine.players[0].reachedTarget, engine.players[1].reachedTarget],
+        scores: engine.players.map(p => p.score),
+        targets: engine.players.map(p => p.config.targetScore),
+        finishCushionMins: engine.players.map(p => p.config.finishCushionMin),
+        reachedTarget: engine.players.map(p => p.reachedTarget),
         liveCushionCount: engine.getLiveCushionCount(),
         power,
         spinTop,

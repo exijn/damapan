@@ -1,5 +1,5 @@
 import { Brand } from './Brand';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { GameMode } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
 
@@ -10,7 +10,7 @@ interface Props {
   connecting: boolean;
   onCreate: (name: string) => void;
   onJoin: (roomId: string, name: string) => void;
-  onSetConfig: (mode: GameMode, targetScores: [number, number], finishCushionMins: [number, number]) => void;
+  onSetConfig: (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number) => void;
   onReady: (ready: boolean) => void;
   onBack: () => void;
 }
@@ -28,7 +28,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
         <div className="panel">
           <Brand />
           <div className="panel-kicker">온라인 대전</div>
-          <h1>1대1 대전 참가</h1>
+          <h1>친구 대전 참가</h1>
           <div className="panel-rule" />
 
           <div className="setup-section">
@@ -121,27 +121,23 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
           </div>
 
           <div className="setup-section">
-            <div className="setup-label">참가자</div>
+            <div className="setup-label">참가자 {snapshot.lobbyPlayers.length}/{snapshot.capacity}</div>
+            <p className="setup-note">다마판 개인전: 1·3번은 흰 공, 2·4번은 노란 공을 공유합니다. 점수는 개인별로 계산하며 미스·파울이면 다음 자리로 넘어갑니다.</p>
             <div className="player-row-list">
-              {snapshot.lobbyPlayers.map((p) => (
+              {snapshot.lobbyPlayers.map((p, i) => (
                 <div key={p.sessionId} className={`player-row ${p.ready ? 'ready' : ''}`}>
                   <span className="dot" />
-                  <span className="name">{p.name}<span className="player-conditions">다마 {p.targetScoreDraft} · {snapshot.mode === 'threecushion' ? '3쿠션' : `마무리 쿠션 ${p.finishCushionMinDraft}`}</span></span>
+                  <span className="name">{p.name} · {i % 2 === 0 ? '흰 공' : '노란 공'}<span className="player-conditions">다마 {p.targetScoreDraft} · {snapshot.mode === 'threecushion' ? '3쿠션' : `마무리 쿠션 ${p.finishCushionMinDraft}`}</span></span>
                   {p.sessionId === snapshot.hostSessionId && <span className="host-tag">방장</span>}
                   <span className="status">{p.ready ? '준비 완료' : '대기 중'}</span>
                 </div>
               ))}
             </div>
-            {snapshot.lobbyPlayers.length < 2 && <p className="setup-note">상대방을 기다리는 중... 초대 링크를 보내주세요.</p>}
+            {snapshot.lobbyPlayers.length < snapshot.capacity && <p className="setup-note">상대방을 기다리는 중... 초대 링크를 보내주세요.</p>}
           </div>
 
           {isHost && (
-            <HostConfig
-              targetScores={[snapshot.lobbyPlayers[0]?.targetScoreDraft ?? 15, snapshot.lobbyPlayers[1]?.targetScoreDraft ?? 15]}
-              finishCushionMins={[snapshot.lobbyPlayers[0]?.finishCushionMinDraft ?? 1, snapshot.lobbyPlayers[1]?.finishCushionMinDraft ?? 1]}
-              mode={snapshot.mode}
-              onSetConfig={onSetConfig}
-            />
+            <HostConfig snapshot={snapshot} onSetConfig={onSetConfig} />
           )}
 
           <div className="setup-section" style={{ marginTop: 22 }}>
@@ -161,67 +157,18 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
   return null;
 }
 
-function HostConfig({
-  mode,
-  targetScores,
-  finishCushionMins,
-  onSetConfig,
-}: {
-  mode: GameMode;
-  targetScores: [number, number];
-  finishCushionMins: [number, number];
-  onSetConfig: (mode: GameMode, targetScores: [number, number], finishCushionMins: [number, number]) => void;
-}) {
-  const [localMode, setLocalMode] = useState(mode);
-  const [t0, setT0] = useState(targetScores[0]);
-  const [t1, setT1] = useState(targetScores[1]);
-  const [c0, setC0] = useState(finishCushionMins[0]);
-  const [c1, setC1] = useState(finishCushionMins[1]);
-
-  useEffect(() => {
-    onSetConfig(localMode, [t0, t1], [c0, c1]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localMode, t0, t1, c0, c1]);
-
-  return (
-    <>
-      <div className="config-divider">매치 설정 (방장)</div>
-
-      <div className="setup-section">
-        <div className="setup-label">모드</div>
-        <div className="setup-choices">
-          <button className={localMode === 'fourball' ? 'active' : ''} onClick={() => setLocalMode('fourball')}>
-            4구
-          </button>
-          <button className={localMode === 'threecushion' ? 'active' : ''} onClick={() => setLocalMode('threecushion')}>
-            3구
-          </button>
-        </div>
-      </div>
-
-      <div className="setup-section setup-grid-2">
-        <div>
-          <div className="setup-label">P1 다마</div>
-          <input type="number" min={1} max={50} value={t0} onChange={(e) => setT0(Number(e.target.value))} />
-        </div>
-        <div>
-          <div className="setup-label">P2 다마</div>
-          <input type="number" min={1} max={50} value={t1} onChange={(e) => setT1(Number(e.target.value))} />
-        </div>
-      </div>
-
-      {localMode === 'fourball' && (
-        <div className="setup-section setup-grid-2">
-          <div>
-            <div className="setup-label">P1 마무리 쿠션</div>
-            <input type="number" min={0} max={3} value={c0} onChange={(e) => setC0(Number(e.target.value))} />
-          </div>
-          <div>
-            <div className="setup-label">P2 마무리 쿠션</div>
-            <input type="number" min={0} max={3} value={c1} onChange={(e) => setC1(Number(e.target.value))} />
-          </div>
-        </div>
-      )}
-    </>
-  );
+function HostConfig({ snapshot, onSetConfig }: { snapshot: RoomSnapshot; onSetConfig: Props['onSetConfig'] }) {
+  const targets = snapshot.lobbyPlayers.map(p => p.targetScoreDraft);
+  const cushions = snapshot.lobbyPlayers.map(p => p.finishCushionMinDraft);
+  return <div className="setup-section">
+    <div className="config-divider">방장 설정 · 변경하면 준비가 해제됩니다</div>
+    <label>정원 <select value={snapshot.capacity} onChange={e => onSetConfig(snapshot.mode, targets, cushions, Number(e.target.value))}>
+      {[2,3,4].map(n => <option key={n} value={n} disabled={n < snapshot.lobbyPlayers.length}>{n}명</option>)}
+    </select></label>
+    <div className="setup-choices">{(['fourball','threecushion'] as const).map(mode => <button key={mode} className={snapshot.mode === mode ? 'active' : ''} onClick={() => onSetConfig(mode, targets, cushions, snapshot.capacity)}>{mode === 'fourball' ? '4구' : '3구'}</button>)}</div>
+    {snapshot.lobbyPlayers.map((p,i) => <div className="setup-grid-2" key={p.sessionId}>
+      <label>{p.name} 목표 점수<input type="number" min="1" max="50" value={targets[i]} onChange={e => { const next = [...targets]; next[i] = Number(e.target.value); onSetConfig(snapshot.mode,next,cushions,snapshot.capacity); }} /></label>
+      {snapshot.mode === 'fourball' && <label>{p.name} 마무리 쿠션<input type="number" min="0" max="3" value={cushions[i]} onChange={e => { const next = [...cushions]; next[i] = Number(e.target.value); onSetConfig(snapshot.mode,targets,next,snapshot.capacity); }} /></label>}
+    </div>)}
+  </div>;
 }

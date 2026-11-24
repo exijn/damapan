@@ -12,11 +12,12 @@ export interface LobbyPlayer {
 
 export interface RoomSnapshot {
   roomId: string;
+  capacity: number;
   phase: 'lobby' | 'playing' | 'finished';
   mode: GameMode;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
-  turnIndex: 0 | 1;
+  turnIndex: number;
   turnSessionId: string | null;
   moving: boolean;
   winnerIndex: number | null;
@@ -40,11 +41,13 @@ export function buildSnapshot(
   mode: GameMode,
   hostSessionId: string | null,
   lobbyPlayers: LobbyPlayer[],
-  sessionIds: [string, string] | null,
+  sessionIds: string[] | null,
   engine: BilliardsEngine | null,
+  capacity = 2,
 ): RoomSnapshot {
   return {
     roomId,
+    capacity,
     phase,
     mode,
     hostSessionId,

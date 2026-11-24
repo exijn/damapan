@@ -13,7 +13,7 @@ import {
 } from '@babylonjs/core';
 import { BALL_RADIUS, TABLE_HEIGHT, TABLE_WIDTH } from '../game/constants';
 
-export const CUE_INDICATOR_LENGTH = 0.17;
+export const CUE_INDICATOR_LENGTH = 0.65;
 
 export const TOP_CAMERA_ALPHA = Math.PI / 2;
 export const TOP_CAMERA_BETA = 0.32;
