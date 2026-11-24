@@ -10,6 +10,9 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
     left: `${marker.left}%`,
     top: `${marker.top}%`,
   };
+  const cueCircleCx = snap.aimHint ? 80 - snap.aimHint.offset * 62 : 80;
+  const cueSpinX = cueCircleCx + (marker.left - 50) / 100 * 62;
+  const cueSpinY = 49 + (marker.top - 50) / 100 * 62;
 
   const showCushionCounter = snap.moving && (snap.mode === 'threecushion' || snap.reachedTarget[snap.turnIndex]);
 
@@ -62,14 +65,28 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
         <div className="contact-panel-title">첫 충돌</div>
         {snap.aimHint ? (
           <>
-            <svg className="contact-diagram" viewBox="0 0 160 102" role="img" aria-label="수구와 첫 충돌 공의 겹침">
+            <svg className="contact-diagram" viewBox="0 0 160 102" role="img" aria-label="수구 당점과 첫 충돌 공의 겹침">
               <circle cx="80" cy="49" r="31" className={`contact-target contact-${snap.aimHint.target}`} />
-              <circle cx={80 - snap.aimHint.offset * 62} cy="49" r="31" className="contact-cue" />
+              <circle cx={cueCircleCx} cy="49" r="31" className="contact-cue" />
+              <line x1={cueCircleCx - 14} y1="49" x2={cueCircleCx + 14} y2="49" className="contact-cue-cross" />
+              <line x1={cueCircleCx} y1="35" x2={cueCircleCx} y2="63" className="contact-cue-cross" />
+              <circle cx={cueSpinX} cy={cueSpinY} r="3.2" className="contact-cue-dot" />
               <path d="M18 94h124" className="contact-baseline" />
             </svg>
             <div className="contact-panel-caption">{snap.aimHint.target === 'red' ? '빨간 공' : snap.aimHint.target === 'white' ? '흰 공' : '노란 공'}</div>
           </>
-        ) : <div className="contact-panel-caption">첫 접촉 없음</div>}
+        ) : (
+          <>
+            <svg className="contact-diagram" viewBox="0 0 160 102" role="img" aria-label="수구 당점">
+              <circle cx="80" cy="49" r="31" className="contact-cue contact-cue-only" />
+              <line x1="66" y1="49" x2="94" y2="49" className="contact-cue-cross" />
+              <line x1="80" y1="35" x2="80" y2="63" className="contact-cue-cross" />
+              <circle cx={cueSpinX} cy={cueSpinY} r="3.2" className="contact-cue-dot" />
+              <path d="M18 94h124" className="contact-baseline" />
+            </svg>
+            <div className="contact-panel-caption">첫 접촉 없음</div>
+          </>
+        )}
         <div className="contact-panel-note">첫 쿠션 전 초기 방향 기준 · 회전 이후 경로 제외</div>
       </div>}
       <div className="hud-dock">

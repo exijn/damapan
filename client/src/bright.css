@@ -84,6 +84,9 @@ body { background: #e3e3d7; }
 .contact-white { fill: #f6f4e9; }
 .contact-yellow { fill: #e9c84f; }
 .contact-cue { fill: #f8f8ec; fill-opacity: .75; stroke: #245c4b; stroke-width: 2.5; transition: cx 45ms linear; }
+.contact-cue-only { fill-opacity: .92; }
+.contact-cue-cross { stroke: rgba(36, 50, 46, 0.4); stroke-width: 1; transition: cx 45ms linear; }
+.contact-cue-dot { fill: #c81e1e; stroke: #fff6e6; stroke-width: 1.2; }
 .contact-baseline { stroke: #a6b6a7; stroke-width: 1; }
 .contact-panel-caption { font-size: 12px; color: var(--text-1); }
 .contact-panel-note { font-size: 10px; line-height: 1.35; color: var(--text-2); margin-top: 6px; }

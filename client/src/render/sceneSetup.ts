@@ -221,8 +221,8 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   const ballMat = (color: Color3) => {
     const m = new StandardMaterial('ballmat', scene);
     m.diffuseColor = color;
-    m.specularColor = new Color3(0.85, 0.85, 0.85);
-    m.specularPower = 96;
+    m.specularColor = new Color3(0.95, 0.95, 0.95);
+    m.specularPower = 196;
     return m;
   };
   const ballMeshes = new Map<string, Mesh>();
