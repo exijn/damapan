@@ -1,3 +1,4 @@
+import { contactHint } from './contactHint';
 import { HeldKeys } from './HeldKeys';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
@@ -9,6 +10,7 @@ import { buildTableScene, CUE_INDICATOR_LENGTH, updateBehindCamera } from './sce
 export type CameraMode = 'top' | 'behind';
 
 export interface HudSnapshot {
+  aimHint: string;
   mode: GameMode;
   turnName: string;
   playerNames: string[];
@@ -34,7 +36,7 @@ interface Props {
 }
 
 const AIM_SPEED = 0.45; // rad/s coarse
-const AIM_SPEED_FINE = 0.035; // rad/s fine
+const AIM_SPEED_FINE = 0.012; // rad/s fine
 const POWER_SPEED = 0.22; // units/s
 const SPIN_SPEED = 0.3; // units/s
 
@@ -45,7 +47,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const { babylonEngine, scene, ballMeshes, cueIndicator, topCamera, behindCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, contactMarker, topCamera, behindCamera } = buildTableScene(
       canvas,
       engine.balls.map((b) => b.id),
     );
@@ -156,6 +158,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest }: Props) 
       }
 
       onHudUpdate({
+        aimHint: contactHint(contactMarker, {id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y}, engine.balls.map(b => ({id:b.id,x:b.pos.x,y:b.pos.y})), aimAngle, spinSide, engine.canShoot()),
         mode: engine.mode,
         turnName: currentPlayer.config.name,
         playerNames: engine.players.map(p => p.config.name),

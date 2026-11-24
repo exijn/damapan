@@ -11,11 +11,11 @@ export const PLAY_MAX_Y = TABLE_HEIGHT / 2 - CUSHION_MARGIN;
 
 export const MAX_SHOT_SPEED = 5.2; // m/s at 100% power
 export const MIN_SHOT_SPEED = 0.35;
-export const ROLLING_FRICTION = 1.25; // m/s^2 deceleration
+export const ROLLING_FRICTION = 0.65; // m/s^2 deceleration
 export const STOP_SPEED_EPS = 0.015; // below this, ball is considered stopped
 
 export const BALL_RESTITUTION = 0.98; // ball-ball collision elasticity
-export const CUSHION_RESTITUTION = 0.76; // rail collision elasticity
+export const CUSHION_RESTITUTION = 0.82; // rail collision elasticity
 
 export const SPIN_DECAY = 0.985; // per physics step decay of remaining spin
 export const FOLLOW_DRAW_ACCEL = 1.6; // extra accel/decel from top/back spin while rolling

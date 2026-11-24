@@ -1,3 +1,4 @@
+import { contactHint } from './contactHint';
 import { HeldKeys } from './HeldKeys';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
@@ -16,7 +17,7 @@ interface Props {
 }
 
 const AIM_SPEED = 0.45;
-const AIM_SPEED_FINE = 0.035;
+const AIM_SPEED_FINE = 0.012;
 const POWER_SPEED = 0.22;
 const SPIN_SPEED = 0.3;
 
@@ -29,7 +30,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const { babylonEngine, scene, ballMeshes, cueIndicator, topCamera, behindCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, contactMarker, topCamera, behindCamera } = buildTableScene(
       canvas,
       snapshotRef.current.balls.map((b) => b.id),
     );
@@ -129,6 +130,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const turnPlayer = snap.players[snap.turnIndex];
       const mine = turnPlayer?.sessionId === mySessionId;
       onHudUpdate({
+        aimHint: contactHint(contactMarker, cueBallForDisplay, snap.balls, aimAngle, spinSide, isMyTurn()),
         mode: snap.mode,
         turnName: turnPlayer ? `${turnPlayer.name}${mine ? ' (나)' : ' (상대)'}` : '',
         turnIndex: snap.turnIndex,

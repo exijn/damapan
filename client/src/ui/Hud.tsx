@@ -48,6 +48,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
       </div>
 
       <div className="hud-dock">
+        {snap.aimHint && <div className="aim-hint">{snap.aimHint}</div>}
         <div className="hud-dock-row">
           <div className="hud-power">
             <span className="hud-field-label">파워</span>

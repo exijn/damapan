@@ -75,3 +75,5 @@ body { background: #e3e3d7; }
  .game-root { padding-top: 260px; }
  .hud-banner { max-width: 60vw; }
 }
+
+.aim-hint { font-size: 13px; color: var(--text-1); margin-bottom: 8px; line-height: 1.5; }
