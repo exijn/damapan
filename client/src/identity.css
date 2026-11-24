@@ -1,0 +1,290 @@
+/* ---------- scoreboard consolidation ----------
+   hud-top now holds exactly two children (the scoreboard group and the
+   center-top pill stack) instead of N separate plate grid cells, so the
+   grid layout from bright.css no longer applies cleanly — switch to flex. */
+.hud-top {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.scoreboard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2a1e14, #1c130c);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+.scoreboard .player-plate {
+  border-radius: 6px;
+  flex: 1 1 150px;
+}
+
+/* ---------- avatar ---------- */
+.avatar-icon {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.player-plate-name .avatar-icon {
+  margin-right: 2px;
+}
+
+/* ---------- distinct outcome: cloth tear ---------- */
+.outcome-cloth-tear {
+  color: #8d361d;
+  border-color: rgba(141, 54, 29, 0.4);
+  background: repeating-linear-gradient(135deg, rgba(141, 54, 29, 0.12) 0 6px, transparent 6px 12px), rgba(8, 8, 8, 0.55);
+  animation: outcome-tear-shake 0.4s ease-out;
+}
+@keyframes outcome-tear-shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-3px) rotate(-1deg); }
+  50% { transform: translateX(3px) rotate(1deg); }
+  75% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+
+/* brief celebratory pulse for scoring, layered on top of whatever base
+   outcome animation is active — does not replace it, just adds a glow ring */
+.score-celebrate {
+  position: relative;
+}
+.score-celebrate::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px rgba(23, 104, 77, 0.0);
+  animation: celebrate-ring 0.6s ease-out;
+  pointer-events: none;
+}
+@keyframes celebrate-ring {
+  0% { box-shadow: 0 0 0 0 rgba(23, 104, 77, 0.55); opacity: 1; }
+  100% { box-shadow: 0 0 0 14px rgba(23, 104, 77, 0); opacity: 0; }
+}
+
+/* ---------- identity screens ---------- */
+.identity-avatar-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.profile-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 4px 0 10px;
+}
+.profile-nickname {
+  margin: 0;
+  font-size: 22px;
+}
+.profile-since {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.identity-disconnected {
+  color: var(--text-3);
+  font-style: italic;
+}
+.profile-match-list,
+.profile-h2h-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.profile-match-list li {
+  display: grid;
+  grid-template-columns: 36px 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.profile-match.win {
+  border-left: 3px solid var(--success);
+}
+.profile-match.loss {
+  border-left: 3px solid var(--danger);
+}
+.profile-match-score {
+  font-variant-numeric: tabular-nums;
+}
+.profile-h2h-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+/* ---------- emote picker + bubbles ---------- */
+.emote-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.emote-trigger {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+.emote-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.emote-cooldown-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: conic-gradient(var(--gold) calc(var(--pct) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+}
+.emote-mute {
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.emote-mute.muted {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.emote-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  min-width: 150px;
+}
+.emote-menu button {
+  text-align: left;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.emote-menu button:hover:not(:disabled) {
+  background: rgba(23, 104, 77, 0.1);
+}
+.emote-menu button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.emote-bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  animation: emote-bubble-pop 2.6s ease-out forwards;
+}
+@keyframes emote-bubble-pop {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.9); }
+  10%, 80% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -6px) scale(0.97); }
+}
+
+/* ---------- help modal: aim/camera mode sections ---------- */
+.help-section-title {
+  margin: 16px 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-strong);
+}
+.help-section-title:first-of-type {
+  margin-top: 4px;
+}
+.help-section-title kbd {
+  padding: 2px 6px;
+  min-width: 20px;
+  border: 1px solid #9cad9d;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: white;
+  font: 600 11px/1.3 inherit;
+}
+.help-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.help-note-pending {
+  margin-top: 16px;
+  color: var(--text-3);
+  font-style: italic;
+}
+
+/* compact aim/camera indicator in the play dock — only renders once Codex
+   supplies HudSnapshot.inputMode; degrades to nothing until then */
+.hud-input-mode-pill {
+  font-weight: 700;
+}
+.hud-input-mode-pill.camera {
+  color: var(--gold-strong);
+}
+
+/* ---------- dev-only preview harness ---------- */
+.ui-preview-gallery {
+  height: 100vh;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.ui-preview-gallery h2 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.ui-preview-block {
+  position: relative;
+  min-height: 520px;
+  border: 1px dashed var(--panel-border);
+  border-radius: 10px;
+  overflow: hidden;
+}

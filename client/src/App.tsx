@@ -2,6 +2,8 @@ import { Brand } from './ui/Brand';
 import { useEffect, useRef, useState } from 'react';
 import './App.css';
 import './bright.css';
+import './identity.css';
+import { DevPreview } from './ui/DevPreview';
 import { BilliardsEngine } from './game/engine';
 import type { GameMode, PlayerConfig } from './game/types';
 import { useRoom } from './net/useRoom';
@@ -15,6 +17,12 @@ import { ResultScreen } from './ui/ResultScreen';
 type TopMode = 'menu' | 'local' | 'online';
 
 export default function App() {
+  // UI_PREVIEW_ONLY: ?preview=identity renders the not-yet-connected identity/social
+  // screens in isolation for visual QA. It is not linked from any in-game menu.
+  if (new URLSearchParams(location.search).get('preview') === 'identity') {
+    return <DevPreview />;
+  }
+
   const [topMode, setTopMode] = useState<TopMode>(() => new URLSearchParams(location.search).has('room') || sessionStorage.getItem('damapan-room') ? 'online' : 'menu');
 
   const [engine, setEngine] = useState<BilliardsEngine | null>(null);
@@ -188,28 +196,46 @@ export default function App() {
   );
 }
 
+/**
+ * Mapping below reflects the redesigned Aim/Camera split described by the
+ * user, pending Codex's final input-handler audit (E/S previously collided
+ * between cue-height and the massé shortcut). Swap labels here once Codex
+ * confirms the shipped key bindings — see /tmp/damapan-ui-handoff.md.
+ */
 function HelpModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="help-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="help-dialog" role="dialog" aria-modal="true" aria-label="조작법">
         <div className="help-heading"><h2>조작법</h2><button onClick={onClose} aria-label="조작법 닫기">×</button></div>
+
+        <h3 className="help-section-title">조준 모드</h3>
         <div className="help-grid">
           <div><kbd>←</kbd><kbd>→</kbd><span>조준</span></div>
-          <div><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd><span>미세 조준</span></div>
           <div><kbd>↑</kbd><kbd>↓</kbd><span>파워</span></div>
-          <div><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd><span>상하·좌우 당점</span></div>
-          <div><kbd>Q</kbd><kbd>E</kbd><span>큐 높이</span></div>
-          <div><kbd>E</kbd><kbd>S</kbd><span>찍어치기: 높이 16°+, 하단 당점 55%+, 파워 35%+</span></div>
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>당점(수구 접촉 위치)</span></div>
+          <div><kbd>Shift</kbd><kbd>방향키</kbd><span>미세 조정</span></div>
+          <div><kbd>Ctrl</kbd><kbd>↑</kbd><kbd>↓</kbd><span>큐 높이</span></div>
           <div><kbd>Space</kbd><span>샷</span></div>
-          <div><kbd>C</kbd><span>탑뷰 → 수구 뒤 → 자유 시점</span></div>
-          <div><kbd>H</kbd><kbd>L</kbd><span>자유 시점 회전</span></div>
-          <div><kbd>I</kbd><kbd>K</kbd><span>자유 시점 높이</span></div>
-          <div><kbd>U</kbd><kbd>O</kbd><kbd>J</kbd><kbd>N</kbd><span>자유 시점 중심 이동</span></div>
-          <div><kbd>[</kbd><kbd>]</kbd><span>자유 시점 확대·축소</span></div>
-          <div><kbd>V</kbd><span>자유 시점 복귀</span></div>
-          <div><kbd>X</kbd><span>당점 초기화</span></div>
-          <div><kbd>?</kbd><span>조작법 열기·닫기</span></div>
         </div>
+        <p className="help-note">찍어치기(마세)는 별도 단축키가 아니라 <b>큐 높이 + 하단 당점 + 파워</b>의 조합으로 만들어집니다.</p>
+
+        <h3 className="help-section-title">카메라 모드 · <kbd>V</kbd>로 전환</h3>
+        <div className="help-grid">
+          <div><kbd>←</kbd><kbd>→</kbd><span>시점 회전</span></div>
+          <div><kbd>↑</kbd><kbd>↓</kbd><span>시점 높이</span></div>
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>시점 이동</span></div>
+          <div><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd><span>미세 회전</span></div>
+          <div><kbd>Shift</kbd><kbd>↑</kbd><kbd>↓</kbd><span>확대·축소</span></div>
+          <div><kbd>C</kbd><span>탑뷰 → 수구 뒤 → 자유 시점</span></div>
+        </div>
+
+        <h3 className="help-section-title">공통</h3>
+        <div className="help-grid">
+          <div><kbd>?</kbd><span>조작법 열기·닫기</span></div>
+          <div><kbd>X</kbd><span>당점 초기화</span></div>
+        </div>
+
+        <p className="help-note help-note-pending">※ 키 배치는 Codex의 최종 입력 확정 전 초안입니다. 확정 후 갱신됩니다.</p>
         <button className="help-start" onClick={onClose}>경기 보기</button>
       </section>
     </div>

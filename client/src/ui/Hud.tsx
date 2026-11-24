@@ -1,6 +1,17 @@
+import { Avatar } from './avatars/Avatar';
 import type { HudSnapshot } from '../render/BabylonCanvas';
 
-export function Hud({ snap }: { snap: HudSnapshot | null }) {
+/**
+ * `inputMode` isn't part of HudSnapshot yet — Codex owns that file (camera/
+ * input logic) and hasn't added it. This extends the type locally so the
+ * compact mode indicator below lights up the moment Codex supplies the
+ * field, without needing to touch BabylonCanvas.tsx. Until then it's
+ * simply undefined and the indicator/decluttering stays off (no fake state).
+ */
+type HudSnapshotWithInputMode = HudSnapshot & { inputMode?: 'aim' | 'camera' };
+
+export function Hud({ snap: snapIn }: { snap: HudSnapshot | null }) {
+  const snap = snapIn as HudSnapshotWithInputMode | null;
   if (!snap) return null;
 
   const spinDot = {
@@ -9,12 +20,15 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
   };
 
   const showCushionCounter = snap.moving && (snap.mode === 'threecushion' || snap.reachedTarget[snap.turnIndex]);
+  const inCameraMode = snap.inputMode === 'camera';
 
   return (
     <div className="hud">
       <div className="hud-upper">
         <div className="hud-top">
-          {snap.playerNames.map((_, index) => <PlayerPlate key={index} index={index} snap={snap} />)}
+          <div className="scoreboard">
+            {snap.playerNames.map((_, index) => <PlayerPlate key={index} index={index} snap={snap} />)}
+          </div>
 
           <div className="hud-center-top">
             <div className="hud-mode-pill">{snap.mode === 'fourball' ? '4구' : '3구 · 쓰리쿠션'}</div>
@@ -40,7 +54,10 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
           )}
 
           {snap.lastOutcome && (
-            <div key={snap.lastOutcome.message} className={`hud-outcome outcome-${snap.lastOutcome.kind}`}>
+            <div
+              key={snap.lastOutcome.message}
+              className={`hud-outcome outcome-${snap.lastOutcome.kind} ${snap.lastOutcome.kind === 'score' || snap.lastOutcome.kind === 'finish-win' ? 'score-celebrate' : ''}`}
+            >
               {snap.lastOutcome.message}
             </div>
           )}
@@ -63,28 +80,40 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
       </div>}
       <div className="hud-dock">
         <div className="hud-dock-row">
-          <div className="hud-power">
-            <span className="hud-field-label">파워</span>
-            <div className="bar">
-              <div className="bar-fill" style={{ width: `${snap.power * 100}%` }} />
+          {snap.inputMode && (
+            <div className={`hud-camera-pill hud-input-mode-pill ${inCameraMode ? 'camera' : 'aim'}`}>
+              {inCameraMode ? '카메라 모드' : '조준 모드'} · V
             </div>
-            <span className="hud-field-value">{Math.round(snap.power * 100)}%</span>
-          </div>
+          )}
 
-          <div className="hud-spin">
-            <span className="hud-field-label">당점</span>
-            <div className="spin-box">
-              <div className="spin-cross-h" />
-              <div className="spin-cross-v" />
-              <div className="spin-dot" style={spinDot} />
-            </div>
-          </div>
+          {!inCameraMode && (
+            <>
+              <div className="hud-power">
+                <span className="hud-field-label">파워</span>
+                <div className="bar">
+                  <div className="bar-fill" style={{ width: `${snap.power * 100}%` }} />
+                </div>
+                <span className="hud-field-value">{Math.round(snap.power * 100)}%</span>
+              </div>
 
-          <div className="hud-camera-pill">큐 높이 {Math.round(snap.elevation*180/Math.PI)}° · Q/E</div>
-          {snap.elevation >= .28 && snap.spinTop <= -.55 && snap.power >= .35 && <div className="hud-camera-pill dig-warning">찍어치기 · 천 파손 1%</div>}
+              <div className="hud-spin">
+                <span className="hud-field-label">당점</span>
+                <div className="spin-box">
+                  <div className="spin-cross-h" />
+                  <div className="spin-cross-v" />
+                  <div className="spin-dot" style={spinDot} />
+                </div>
+              </div>
+
+              <div className="hud-camera-pill">큐 높이 {Math.round(snap.elevation * 180 / Math.PI)}° · Ctrl+↑↓</div>
+              {snap.elevation >= .28 && snap.spinTop <= -.55 && snap.power >= .35 && (
+                <div className="hud-camera-pill dig-warning">찍어치기 · 천 파손 1%</div>
+              )}
+            </>
+          )}
+
           <div className="hud-camera-pill">{snap.cameraMode === 'top' ? '탑뷰' : snap.cameraMode === 'behind' ? '수구 뒤' : '자유 시점'} · C</div>
         </div>
-
       </div>
     </div>
   );
@@ -95,7 +124,12 @@ function PlayerPlate({ index, snap, align }: { index: number; snap: HudSnapshot;
   const showFinishHint = snap.mode === 'fourball';
   return (
     <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${snap.forfeited[index] ? 'forfeited' : ''} ${align === 'right' ? 'align-right' : ''}`}>
-      <span className="player-plate-name"><i className={`score-ball ${index % 2 === 0 ? 'white' : 'yellow'}`} />{snap.playerNames[index]}{snap.turnIndex === index && <small> · 차례</small>}</span>
+      <span className="player-plate-name">
+        <Avatar seed={snap.playerNames[index] + index} size={18} />
+        <i className={`score-ball ${index % 2 === 0 ? 'white' : 'yellow'}`} />
+        {snap.playerNames[index]}
+        {snap.turnIndex === index && <small> · 차례</small>}
+      </span>
       <span className="player-plate-score">
         <span key={snap.scores[index]} className="score-digit">{snap.scores[index]}</span>
         <span className="player-plate-target">/{snap.targets[index]}</span>
