@@ -19,9 +19,14 @@ export const ANGULAR_STOP_SPEED = 0.02; // rad/s, vertical spin below this is tr
 
 // Han (2005): rail restitution e(Vn) and incidence-angle-dependent friction
 // mu(theta), both fit to normal-speed/incidence-angle rather than constants.
+// The literature's own low-speed floor (0.6) is exactly where a shot is
+// ending anyway — a ball gently tapping a rail with little speed left — and
+// it reads as the cushion "killing" the ball rather than a soft touch. Raised
+// by feel so a late, gentle rail contact doesn't look like an abrupt stop.
+export const CUSHION_RESTITUTION_FLOOR = 0.78;
 export function cushionRestitution(normalSpeed: number): number {
   const e = 0.39 + 0.257 * normalSpeed - 0.044 * normalSpeed * normalSpeed;
-  return Math.max(0.6, Math.min(0.95, e));
+  return Math.max(CUSHION_RESTITUTION_FLOOR, Math.min(0.95, e));
 }
 export function cushionFriction(incidenceAngleRad: number): number {
   const mu = 0.471 - 0.241 * incidenceAngleRad;
