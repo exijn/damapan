@@ -77,12 +77,13 @@ export class BilliardsRoom {
   }
 
   join(sessionId: string, ws: WebSocket, name: string, account: PublicAccount | null = null): void {
+    const guestName = name.trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 16);
     this.lobbyPlayers.forEach(p => { p.ready = false; });
     this.conns.push({ sessionId, ws });
     if (this.lobbyPlayers.length === 0) this.hostSessionId = sessionId;
     this.lobbyPlayers.push({
       sessionId,
-      name: account?.nickname ?? (name.slice(0, 16) || `Player${this.lobbyPlayers.length + 1}`),
+      name: account?.nickname ?? (guestName || `Player${this.lobbyPlayers.length + 1}`),
       accountId: account?.id,
       avatarId: account?.avatarId,
       ready: false,

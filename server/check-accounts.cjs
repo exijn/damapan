@@ -19,6 +19,9 @@ try {
   assert.equal(new AccountStore(path).accountForToken(token).id, alice.id);
 
   const socket = () => ({OPEN:1, readyState:1, messages:[], send(raw) {this.messages.push(JSON.parse(raw));}});
+  const guestRoom = new BilliardsRoom('GUEST1');
+  guestRoom.join('guest',socket(),'\n  ');
+  assert.equal(guestRoom.lobbyPlayers[0].name,'Player1');
   const room = new BilliardsRoom('TEST42');
   room.onMatchFinished = match => store.saveMatch(match);
   const a = socket(), b = socket();
