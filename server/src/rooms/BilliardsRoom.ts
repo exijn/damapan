@@ -254,6 +254,7 @@ export class BilliardsRoom {
       finishCushionMin: player.config.finishCushionMin,
       score: player.score,
       outcome: player.forfeited ? 'forfeit' : i === result.winnerIndex ? 'win' : 'loss',
+      forfeitReason: player.forfeitReason,
     }));
     // Guest-only matches have no permanent account record.
     if (participants.some(p => p.accountId)) this.onMatchFinished?.({id:this.matchId, playedAt:new Date().toISOString(), mode:this.mode, reason:result.reason, winnerAccountId:participants[result.winnerIndex]?.accountId ?? null, participants});
