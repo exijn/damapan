@@ -65,27 +65,30 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   const babylonEngine = new Engine(canvas, true, { stencil: true });
   const scene = new Scene(babylonEngine);
 
-  const roomColor = new Color3(0.78, 0.82, 0.73);
+  const roomColor = new Color3(0.16, 0.15, 0.13);
   scene.clearColor.set(roomColor.r, roomColor.g, roomColor.b, 1);
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = roomColor;
-  scene.fogStart = 3.0;
-  scene.fogEnd = 7.5;
+  scene.fogStart = 3.5;
+  scene.fogEnd = 10.5;
 
-  // soft overall fill so nothing is pitch black, then a warm lamp focused on the table
+  // dim overall fill so the room reads as a dark practice room, then a warm
+  // lamp hung over the table does the actual work — mood over flat brightness.
+  // The fog range stays wide enough that the back wall/bench are still
+  // visible, not swallowed into a black void.
   const fill = new HemisphericLight('fill', new Vector3(0.15, 1, 0.1), scene);
-  fill.intensity = 0.65;
-  fill.diffuse = new Color3(0.75, 0.78, 0.9);
-  fill.groundColor = new Color3(0.05, 0.04, 0.05);
+  fill.intensity = 0.45;
+  fill.diffuse = new Color3(0.6, 0.57, 0.52);
+  fill.groundColor = new Color3(0.05, 0.045, 0.04);
 
   const lamp = new PointLight('lamp', new Vector3(0, 1.6, 0), scene);
-  lamp.intensity = 0.95;
-  lamp.diffuse = new Color3(1, 0.92, 0.78);
-  lamp.range = 6;
+  lamp.intensity = 1.35;
+  lamp.diffuse = new Color3(1, 0.89, 0.72);
+  lamp.range = 5.2;
 
   // large dim floor so the room never reads as an empty void, even from low cue-view angles
   const floorMat = new StandardMaterial('floor', scene);
-  floorMat.diffuseColor = new Color3(0.65, 0.62, 0.51);
+  floorMat.diffuseColor = new Color3(0.24, 0.215, 0.18);
   floorMat.specularColor = new Color3(0.03, 0.03, 0.03);
   const floor = MeshBuilder.CreateGround('floor', { width: 14, height: 14 }, scene);
   floor.position.y = -0.78;
@@ -207,7 +210,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   shadow.position.y = -0.777;
   shadow.material = contact;
   const wall = new StandardMaterial('wall', scene);
-  wall.diffuseColor = new Color3(0.58, 0.61, 0.53);
+  wall.diffuseColor = new Color3(0.28, 0.25, 0.21);
   // Leave enough clearance for the farthest free-camera orbit and pan.
   box('back-wall', 13, 3.6, 0.12, 0, 1, -6.5, wall);
   box('side-wall', 0.12, 3.6, 13, -6.5, 1, 0, wall);
