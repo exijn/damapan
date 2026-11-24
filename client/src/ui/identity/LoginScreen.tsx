@@ -30,7 +30,7 @@ export function LoginScreen({ onSubmit, onSwitchToSignUp, onBack, pending, error
         </div>
         <div className="setup-section">
           <div className="setup-label">비밀번호</div>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={64} />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} />
         </div>
 
         {error && (

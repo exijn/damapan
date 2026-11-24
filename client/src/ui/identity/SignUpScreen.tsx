@@ -15,7 +15,7 @@ export function SignUpScreen({ onSubmit, onSwitchToLogin, onBack, pending, error
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
 
-  const canSubmit = nickname.trim().length >= 2 && password.length >= 4 && !pending;
+  const canSubmit = nickname.trim().length >= 2 && password.length >= 10 && !pending;
 
   return (
     <div className="screen-center">
@@ -26,8 +26,8 @@ export function SignUpScreen({ onSubmit, onSwitchToLogin, onBack, pending, error
         <div className="panel-rule" />
 
         <div className="identity-avatar-preview">
-          <Avatar seed={nickname || 'preview'} size={56} />
-          <span>닉네임을 입력하면 아바타가 바로 정해져요</span>
+          <Avatar seed="ball-white" size={56} />
+          <span>가입하면 다마판 아바타가 배정됩니다</span>
         </div>
 
         <div className="setup-section">
@@ -36,7 +36,7 @@ export function SignUpScreen({ onSubmit, onSwitchToLogin, onBack, pending, error
         </div>
         <div className="setup-section">
           <div className="setup-label">비밀번호</div>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={64} placeholder="4자 이상" />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} placeholder="10자 이상" />
         </div>
 
         {error && (

@@ -32,6 +32,10 @@ async function next(ws, type) {
 }
 async function main() {
   await waitReady();
+  const localProxy = await fetch(base+'/api/auth/me',{headers:{origin:'http://localhost:5174'}});
+  assert.equal(localProxy.status,200,'localhost and 127.0.0.1 are equivalent for local dev');
+  const foreign = await fetch(base+'/api/auth/me',{headers:{origin:'https://unrelated.example'}});
+  assert.equal(foreign.status,403);
   const signup = await request('/api/auth/signup','POST',{username:'http_user',password:'passphrase-123',nickname:'HTTP 선수'});
   assert.equal(signup.status,201);
   assert.ok(signup.json.account.createdAt);

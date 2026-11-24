@@ -3,7 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import './App.css';
 import './bright.css';
 import './identity.css';
-import { DevPreview } from './ui/DevPreview';
+import { identityApi, type Account, type Records } from './net/identityApi';
+import { CONTROL_MAP } from './render/gameControls';
+import { SignUpScreen } from './ui/identity/SignUpScreen';
+import { LoginScreen } from './ui/identity/LoginScreen';
+import { ProfileScreen } from './ui/identity/ProfileScreen';
+import { EmotePicker } from './ui/social/EmotePicker';
+import { EmoteBubble } from './ui/social/EmoteBubble';
+import { QUICK_EMOTES } from './ui/social/emotes';
 import { BilliardsEngine } from './game/engine';
 import type { GameMode, PlayerConfig } from './game/types';
 import { useRoom } from './net/useRoom';
@@ -14,16 +21,15 @@ import { OnlineLobby } from './ui/OnlineLobby';
 import { SetupScreen } from './ui/SetupScreen';
 import { ResultScreen } from './ui/ResultScreen';
 
-type TopMode = 'menu' | 'local' | 'online';
+type TopMode = 'menu' | 'local' | 'online' | 'signup' | 'login' | 'profile';
 
 export default function App() {
-  // UI_PREVIEW_ONLY: ?preview=identity renders the not-yet-connected identity/social
-  // screens in isolation for visual QA. It is not linked from any in-game menu.
-  if (new URLSearchParams(location.search).get('preview') === 'identity') {
-    return <DevPreview />;
-  }
-
   const [topMode, setTopMode] = useState<TopMode>(() => new URLSearchParams(location.search).has('room') || sessionStorage.getItem('damapan-room') ? 'online' : 'menu');
+  const [account, setAccount] = useState<Account | null>(null);
+  const [records, setRecords] = useState<Records | null>(null);
+  const [identityPending, setIdentityPending] = useState(false);
+  const [identityError, setIdentityError] = useState<string | null>(null);
+  const [dismissedEmote, setDismissedEmote] = useState(0);
 
   const [engine, setEngine] = useState<BilliardsEngine | null>(null);
   const [mode, setMode] = useState<GameMode>('fourball');
@@ -33,6 +39,11 @@ export default function App() {
   const configsRef = useRef<{ p0: PlayerConfig } | null>(null);
 
   const room = useRoom();
+  useEffect(() => { void identityApi.me().then(setAccount).catch(() => setAccount(null)); }, []);
+  useEffect(() => {
+    if (topMode !== 'profile' || !account) return;
+    void identityApi.records().then(setRecords).catch(() => setRecords(null));
+  }, [topMode, account]);
   const activeResult = topMode === 'local' ? engine?.result : room.snapshot?.result;
   const resultKey = activeResult ? JSON.stringify(activeResult) : '';
   const resultReason = activeResult?.reason;
@@ -67,6 +78,7 @@ export default function App() {
   }, [room.snapshot?.phase]);
   useEffect(() => {
     const onHelpKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === '?' && topMode !== 'menu' && (engine || room.snapshot?.phase === 'playing')) {
         event.preventDefault(); setHelpOpen(value => !value);
       }
@@ -94,12 +106,50 @@ export default function App() {
     setHelpOpen(true);
   };
 
+  const authenticate = async (request: () => Promise<Account>) => {
+    setIdentityPending(true); setIdentityError(null);
+    try { const next = await request(); setAccount(next); setTopMode('menu'); }
+    catch (error) { setIdentityError((error as Error).message); }
+    finally { setIdentityPending(false); }
+  };
+
+  if (topMode === 'signup') return <SignUpScreen
+    pending={identityPending} error={identityError}
+    onSubmit={({nickname,password}) => authenticate(() => identityApi.signUp(nickname,password))}
+    onSwitchToLogin={() => {setIdentityError(null);setTopMode('login');}}
+    onBack={() => setTopMode('menu')}
+  />;
+  if (topMode === 'login') return <LoginScreen
+    pending={identityPending} error={identityError}
+    onSubmit={({nickname,password}) => authenticate(() => identityApi.logIn(nickname,password))}
+    onSwitchToSignUp={() => {setIdentityError(null);setTopMode('signup');}}
+    onBack={() => setTopMode('menu')}
+  />;
+  if (topMode === 'profile' && account) return <ProfileScreen
+    user={{id:account.id,nickname:account.nickname,avatarSeed:account.avatarId,createdAt:account.createdAt}}
+    connected={records !== null}
+    recent={(records?.recent ?? []).map(match => {
+      const mine = match.participants.find(player => player.accountId === account.id);
+      const others = match.participants.filter(player => player.accountId !== account.id);
+      return {id:match.id,mode:match.mode,opponentNicknames:others.map(player => player.nickname),result:mine?.outcome ?? 'loss' as const,scoreLine:match.participants.map(player=>`${player.nickname} ${player.score}`).join(' · '),endReason:match.reason,forfeitReason:mine?.forfeitReason ?? null,playedAt:match.playedAt};
+    })}
+    headToHead={Object.entries(records?.opponents ?? {}).map(([accountId,opponent]) => ({accountId,opponentNickname:opponent.nickname,wins:opponent.wins,losses:opponent.losses}))}
+    overall={records?.overall ?? null}
+    modes={records?.modes ?? null}
+    onLogout={() => {void identityApi.logOut().then(() => {room.disconnect();setAccount(null);setRecords(null);setTopMode('menu');}).catch(error => setIdentityError((error as Error).message));}}
+    onChangeNickname={async nickname => { const updated = await identityApi.changeNickname(nickname); setAccount(updated); }}
+    onBack={() => setTopMode('menu')}
+  />;
+
   if (topMode === 'menu') {
     return (
       <div className="screen-center">
         <div className="panel home-panel">
           <div className="panel-kicker">DAMAPAN BILLIARDS</div>
           <h1><Brand /></h1>
+          <div className="identity-entry">
+            {account ? <button onClick={() => setTopMode('profile')}>내 기록 · {account.nickname}</button> : <><button onClick={() => setTopMode('login')}>로그인</button><button onClick={() => setTopMode('signup')}>회원가입</button></>}
+          </div>
           <p className="home-intro">연습으로 감을 잡고, 친구와 한 판.</p>
           <div className="panel-rule" />
           <button className="menu-choice" onClick={() => setTopMode('local')}>
@@ -125,7 +175,7 @@ export default function App() {
         <Hud snap={hud} />
         {showResult && engine.result && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
         <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
-        {helpOpen && <HelpModal onClose={closeHelp} />}
+        {helpOpen && <HelpModal onClose={closeHelp} practice />}
         <button
           className="back-btn"
           onMouseDown={(e) => e.preventDefault()}
@@ -167,10 +217,14 @@ export default function App() {
         mySessionId={room.sessionId}
         onShoot={room.shoot}
         onHudUpdate={setHud}
-        onRestartRequest={room.restart}
         helpOpen={helpOpen}
       />
       <Hud snap={hud} />
+      <EmotePicker onSend={room.sendEmote} muted={room.emotesMuted} onToggleMute={() => room.setEmotesMuted(value => !value)} />
+      {room.lastEmote && room.lastEmote.serial !== dismissedEmote && <div className="room-emote-bubble">
+        <strong>{room.snapshot.players.find(player => player.sessionId === room.lastEmote?.sessionId)?.name ?? '참가자'}</strong>
+        <EmoteBubble key={room.lastEmote.serial} text={QUICK_EMOTES.find(emote => emote.id === room.lastEmote?.emoteId)?.label ?? ''} onDone={() => setDismissedEmote(room.lastEmote!.serial)} />
+      </div>}
       {showResult && room.snapshot.result && <ResultScreen
         result={room.snapshot.result}
         me={room.snapshot.players.findIndex(player => player.sessionId === room.sessionId)}
@@ -181,7 +235,7 @@ export default function App() {
         onHome={() => {room.disconnect();setTopMode('menu');}}
       />}
       <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
-      {helpOpen && <HelpModal onClose={closeHelp} />}
+      {helpOpen && <HelpModal onClose={closeHelp} backPenalty={room.snapshot.backPenalty} />}
       <button
         className="back-btn"
         onMouseDown={(e) => e.preventDefault()}
@@ -196,46 +250,22 @@ export default function App() {
   );
 }
 
-/**
- * Mapping below reflects the redesigned Aim/Camera split described by the
- * user, pending Codex's final input-handler audit (E/S previously collided
- * between cue-height and the massé shortcut). Swap labels here once Codex
- * confirms the shipped key bindings — see /tmp/damapan-ui-handoff.md.
- */
-function HelpModal({ onClose }: { onClose: () => void }) {
+function HelpModal({ onClose, backPenalty, practice }: { onClose: () => void; backPenalty?: boolean; practice?: boolean }) {
+  const rows = (items: readonly {keys:string;action:string}[]) => items.map(item => (
+    <div key={item.action}><kbd>{item.keys}</kbd><span>{item.action}</span></div>
+  ));
   return (
-    <div className="help-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="help-backdrop" role="presentation" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
       <section className="help-dialog" role="dialog" aria-modal="true" aria-label="조작법">
         <div className="help-heading"><h2>조작법</h2><button onClick={onClose} aria-label="조작법 닫기">×</button></div>
-
         <h3 className="help-section-title">조준 모드</h3>
-        <div className="help-grid">
-          <div><kbd>←</kbd><kbd>→</kbd><span>조준</span></div>
-          <div><kbd>↑</kbd><kbd>↓</kbd><span>파워</span></div>
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>당점(수구 접촉 위치)</span></div>
-          <div><kbd>Shift</kbd><kbd>방향키</kbd><span>미세 조정</span></div>
-          <div><kbd>Ctrl</kbd><kbd>↑</kbd><kbd>↓</kbd><span>큐 높이</span></div>
-          <div><kbd>Space</kbd><span>샷</span></div>
-        </div>
-        <p className="help-note">찍어치기(마세)는 별도 단축키가 아니라 <b>큐 높이 + 하단 당점 + 파워</b>의 조합으로 만들어집니다.</p>
-
-        <h3 className="help-section-title">카메라 모드 · <kbd>V</kbd>로 전환</h3>
-        <div className="help-grid">
-          <div><kbd>←</kbd><kbd>→</kbd><span>시점 회전</span></div>
-          <div><kbd>↑</kbd><kbd>↓</kbd><span>시점 높이</span></div>
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>시점 이동</span></div>
-          <div><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd><span>미세 회전</span></div>
-          <div><kbd>Shift</kbd><kbd>↑</kbd><kbd>↓</kbd><span>확대·축소</span></div>
-          <div><kbd>C</kbd><span>탑뷰 → 수구 뒤 → 자유 시점</span></div>
-        </div>
-
+        <div className="help-grid">{rows(CONTROL_MAP.aim)}</div>
+        <h3 className="help-section-title">카메라 모드</h3>
+        <div className="help-grid">{rows(CONTROL_MAP.camera)}</div>
         <h3 className="help-section-title">공통</h3>
-        <div className="help-grid">
-          <div><kbd>?</kbd><span>조작법 열기·닫기</span></div>
-          <div><kbd>X</kbd><span>당점 초기화</span></div>
-        </div>
-
-        <p className="help-note help-note-pending">※ 키 배치는 Codex의 최종 입력 확정 전 초안입니다. 확정 후 갱신됩니다.</p>
+        <div className="help-grid">{rows(CONTROL_MAP.common)}{practice && rows(CONTROL_MAP.practice)}</div>
+        <p className="help-note">마세 모드는 M으로 켭니다. 큐는 75°로 고정되며 조준·당점·파워를 평소처럼 조절합니다. 온라인 마세 샷에는 1% 천 파손 몰수패 이벤트가 적용됩니다.</p>
+        {backPenalty && <p className="help-note">뒷빵: 4구에서 첫 유효 득점 전 상대 수구를 맞히는 빡마다 1점 감점됩니다.</p>}
         <button className="help-start" onClick={onClose}>경기 보기</button>
       </section>
     </div>

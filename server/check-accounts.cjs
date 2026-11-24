@@ -82,6 +82,10 @@ try {
   [alice,bob,c,d].forEach((account,i)=>four.join(`four-${i}`,socket(),account.nickname,account));
   four.handleMessage('four-0',{type:'setConfig',mode:'fourball',capacity:4,targetScores:[5,5,5,5],finishCushionMins:[1,1,1,1],backPenalty:true});
   [0,1,2,3].forEach(i=>four.handleMessage(`four-${i}`,{type:'ready',ready:true}));
+  for(let i=0;i<20000 && four.engine.moving;i++) four.engine.step(1/240);
+  four.engine.events=[{type:'ball-ball',a:'white',b:'yellow',t:0}];
+  four.engine.resolveShot();
+  assert.equal(four.engine.players[0].score,-1);
   four.engine.players[2].score=3;
   four.engine.forfeitPlayer(0,'cloth-tear');
   assert.equal(four.engine.turnIndex,1);
@@ -101,6 +105,7 @@ try {
   assert.equal(savedFour.participants[2].score,3);
   assert.equal(savedFour.participants[2].outcome,'forfeit');
   assert.equal(savedFour.participants[0].forfeitReason,'cloth-tear');
+  assert.equal(savedFour.participants[0].score,-1);
   assert.equal(savedFour.participants[2].forfeitReason,'quit');
   room.handleMessage('a', {type:'emote', emoteId:'lucky'});
   room.handleMessage('a', {type:'emote', emoteId:'lucky'});

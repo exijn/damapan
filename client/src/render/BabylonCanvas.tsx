@@ -1,5 +1,5 @@
 import { contactHint, type ContactHint } from './contactHint';
-import { GameControls, type ControlMode, type StrokeMode } from './gameControls';
+import { GameControls, isDirectionalKey, type ControlMode, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -63,7 +63,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
     let cameraMode: CameraMode = 'top';
 
     // --- input state ---
-    const controls = new GameControls();
+    const controls = new GameControls(true);
     let initialAimSet = false;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
@@ -91,6 +91,10 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, helpOpen 
       }
       if (action === 'mode' && controls.mode === 'aim') freeCamera.detachControl();
       if (action === 'mode' && controls.mode === 'camera' && cameraMode === 'free') freeCamera.attachControl(canvas, true);
+      if (controls.mode === 'camera' && cameraMode !== 'free' && GameControls.ownsFocus(helpOpenRef.current) && isDirectionalKey(e.key)) {
+        resetFreeCamera(freeCamera, spec);
+        cameraMode = 'free'; scene.activeCamera = freeCamera; freeCamera.attachControl(canvas, true);
+      }
       if (action === 'restart') onRestartRequest();
     };
     const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);

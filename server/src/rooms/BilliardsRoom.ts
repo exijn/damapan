@@ -51,6 +51,8 @@ export class BilliardsRoom {
 
   get hasConnections(): boolean { return this.conns.length > 0; }
 
+  setInitialBackPenalty(enabled: boolean): void { if (!this.lobbyPlayers.length) this.backPenalty = enabled; }
+
   hasConnection(sessionId: string, ws: WebSocket): boolean {
     return this.conns.some(conn => conn.sessionId === sessionId && conn.ws === ws);
   }

@@ -8,9 +8,9 @@ interface Props {
   sessionId: string | null;
   error: string | null;
   connecting: boolean;
-  onCreate: (name: string) => void;
+  onCreate: (name: string, backPenalty?: boolean) => void;
   onJoin: (roomId: string, name: string) => void;
-  onSetConfig: (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number) => void;
+  onSetConfig: (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number, backPenalty?: boolean) => void;
   onReady: (ready: boolean) => void;
   onBack: () => void;
 }
@@ -20,6 +20,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
   const initialRoomId = new URLSearchParams(location.search).get('room') ?? '';
   const [roomIdInput, setRoomIdInput] = useState(initialRoomId);
   const [copied, setCopied] = useState(false);
+  const [backPenalty, setBackPenalty] = useState(false);
 
   // not yet in a room: show create/join form
   if (!snapshot) {
@@ -43,7 +44,9 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
           )}
 
           <div className="setup-section">
-            <button className="start-btn" disabled={connecting || !name.trim()} onClick={() => onCreate(name.trim())}>
+            <label className="room-option"><input type="checkbox" checked={backPenalty} onChange={e => setBackPenalty(e.target.checked)} /> 뒷빵</label>
+            <p className="setup-note">4구에서 첫 유효 득점 전 상대 수구를 맞히는 빡마다 자기 점수가 1점 줄어듭니다.</p>
+            <button className="start-btn" disabled={connecting || !name.trim()} onClick={() => onCreate(name.trim(), backPenalty)}>
               {connecting ? '연결 중...' : '새 방 만들기 (비공개)'}
             </button>
           </div>
@@ -139,6 +142,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
           {isHost && (
             <HostConfig snapshot={snapshot} onSetConfig={onSetConfig} />
           )}
+          {snapshot.mode === 'fourball' && !isHost && <p className="setup-note">뒷빵 {snapshot.backPenalty ? '켜짐' : '꺼짐'} · 첫 득점 전 빡마다 -1점</p>}
 
           <div className="setup-section" style={{ marginTop: 22 }}>
             <button className="start-btn" onClick={() => onReady(!me?.ready)}>
@@ -162,13 +166,14 @@ function HostConfig({ snapshot, onSetConfig }: { snapshot: RoomSnapshot; onSetCo
   const cushions = snapshot.lobbyPlayers.map(p => p.finishCushionMinDraft);
   return <div className="setup-section">
     <div className="config-divider">방장 설정 · 변경하면 준비가 해제됩니다</div>
-    <label>정원 <select value={snapshot.capacity} onChange={e => onSetConfig(snapshot.mode, targets, cushions, Number(e.target.value))}>
+    <label>정원 <select value={snapshot.capacity} onChange={e => onSetConfig(snapshot.mode, targets, cushions, Number(e.target.value), snapshot.backPenalty)}>
       {[2,3,4].map(n => <option key={n} value={n} disabled={n < snapshot.lobbyPlayers.length}>{n}명</option>)}
     </select></label>
-    <div className="setup-choices">{(['fourball','threecushion'] as const).map(mode => <button key={mode} className={snapshot.mode === mode ? 'active' : ''} onClick={() => onSetConfig(mode, targets, cushions, snapshot.capacity)}>{mode === 'fourball' ? '4구' : '3구'}</button>)}</div>
+    <div className="setup-choices">{(['fourball','threecushion'] as const).map(mode => <button key={mode} className={snapshot.mode === mode ? 'active' : ''} onClick={() => onSetConfig(mode, targets, cushions, snapshot.capacity, snapshot.backPenalty)}>{mode === 'fourball' ? '4구' : '3구'}</button>)}</div>
+    {snapshot.mode === 'fourball' && <label className="room-option"><input type="checkbox" checked={snapshot.backPenalty} onChange={e => onSetConfig(snapshot.mode, targets, cushions, snapshot.capacity, e.target.checked)} /> 뒷빵 <small>첫 득점 전 빡마다 -1점</small></label>}
     {snapshot.lobbyPlayers.map((p,i) => <div className="setup-grid-2" key={p.sessionId}>
-      <label>{p.name} 목표 점수<input type="number" min="1" max="50" value={targets[i]} onChange={e => { const next = [...targets]; next[i] = Number(e.target.value); onSetConfig(snapshot.mode,next,cushions,snapshot.capacity); }} /></label>
-      {snapshot.mode === 'fourball' && <label>{p.name} 마무리 쿠션<input type="number" min="0" max="3" value={cushions[i]} onChange={e => { const next = [...cushions]; next[i] = Number(e.target.value); onSetConfig(snapshot.mode,targets,next,snapshot.capacity); }} /></label>}
+      <label>{p.name} 목표 점수<input type="number" min="1" max="50" value={targets[i]} onChange={e => { const next = [...targets]; next[i] = Number(e.target.value); onSetConfig(snapshot.mode,next,cushions,snapshot.capacity,snapshot.backPenalty); }} /></label>
+      {snapshot.mode === 'fourball' && <label>{p.name} 마무리 쿠션<input type="number" min="0" max="3" value={cushions[i]} onChange={e => { const next = [...cushions]; next[i] = Number(e.target.value); onSetConfig(snapshot.mode,targets,next,snapshot.capacity,snapshot.backPenalty); }} /></label>}
     </div>)}
   </div>;
 }

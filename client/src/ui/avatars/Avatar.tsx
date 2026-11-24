@@ -27,7 +27,7 @@ function hashSeed(seed: string): number {
   return h;
 }
 
-export function avatarVariant(seed: string): { colorIndex: number; face: Face } {
+function avatarVariant(seed: string): { colorIndex: number; face: Face } {
   const h = hashSeed(seed || 'damapan');
   return { colorIndex: h % PALETTE.length, face: FACES[Math.floor(h / PALETTE.length) % FACES.length] };
 }

@@ -30,15 +30,19 @@ export const CONTROL_MAP = {
     {keys: `${display(CONTROL_KEYS.fine)} + ${pair(CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight)}`, action: '정밀 회전'},
     {keys: `${display(CONTROL_KEYS.fine)} + ${pair(CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown)}`, action: '확대 / 축소'},
   ],
+  practice: [{keys:display(CONTROL_KEYS.soloRestart),action:'연습 재시작'}],
 } as const;
 
 export type ControlMode = 'aim' | 'camera';
 export type StrokeMode = 'normal' | 'masse';
-const directional = new Set([CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight,CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown,CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight]);
+const directional = new Set<string>([CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight,CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown,CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight]);
+export const isDirectionalKey = (key:string) => directional.has(key.toLowerCase());
 const gameKeys = new Set<string>([...directional,CONTROL_KEYS.fine,CONTROL_KEYS.shoot,CONTROL_KEYS.cameraPreset,CONTROL_KEYS.cameraMode,CONTROL_KEYS.masse,CONTROL_KEYS.tipReset,CONTROL_KEYS.soloRestart]);
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
 export class GameControls {
+  private allowRestart: boolean;
+  constructor(allowRestart = false) { this.allowRestart = allowRestart; }
   readonly held = new HeldKeys();
   mode: ControlMode = 'aim';
   stroke: StrokeMode = 'normal';
@@ -63,7 +67,7 @@ export class GameControls {
     if (key === CONTROL_KEYS.cameraPreset) { this.held.clear(); return 'cycle'; }
     if (key === CONTROL_KEYS.masse) { this.stroke = this.stroke === 'normal' ? 'masse' : 'normal'; return null; }
     if (key === CONTROL_KEYS.tipReset) { this.spinTop = 0; this.spinSide = 0; return null; }
-    if (key === CONTROL_KEYS.soloRestart) return 'restart';
+    if (key === CONTROL_KEYS.soloRestart) return this.allowRestart ? 'restart' : null;
     if (key === CONTROL_KEYS.shoot && this.mode === 'aim') return 'shoot';
     this.held.add(key);
     return null;

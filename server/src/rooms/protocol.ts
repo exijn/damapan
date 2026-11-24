@@ -1,7 +1,7 @@
 import type { GameMode, ShotInput } from '../game/types';
 
 export type ClientMessage =
-  | { type: 'create'; name: string }
+  | { type: 'create'; name: string; backPenalty?: boolean }
   | { type: 'join'; roomId: string; name: string }
   | { type: 'resume'; roomId: string; sessionId: string }
   | { type: 'setConfig'; mode: GameMode; targetScores: number[]; finishCushionMins: number[]; capacity?: number; backPenalty?: boolean }

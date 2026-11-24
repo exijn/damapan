@@ -12,7 +12,12 @@ const COOKIE_NAME = 'damapan_session';
 const tokenFromCookie = (cookie: string | undefined): string | null => cookie?.split(';').map(x => x.trim()).find(x => x.startsWith(`${COOKIE_NAME}=`))?.slice(COOKIE_NAME.length + 1) ?? null;
 const sameOrigin = (origin: string | undefined, host: string | undefined): boolean => {
   if (!origin || !host) return true;
-  try { return new URL(origin).hostname.toLowerCase() === host.split(':')[0].toLowerCase(); } catch { return false; }
+  try {
+    const source = new URL(origin);
+    const target = host.split(':')[0].toLowerCase();
+    if (source.hostname.toLowerCase() === target) return true;
+    return source.protocol === 'http:' && ['localhost','127.0.0.1'].includes(source.hostname.toLowerCase()) && ['localhost','127.0.0.1'].includes(target);
+  } catch { return false; }
 };
 const sessionCookie = (token: string, secure: boolean) => `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 60 * 60}${secure ? '; Secure' : ''}`;
 
@@ -104,6 +109,7 @@ wss.on('connection', (ws, req) => {
       if (joinedRoomId) {send(ws, {type:'error', message:'이미 방에 참가 중입니다.'}); return;}
       if (typeof msg.name !== 'string') {send(ws, {type:'error', message:'invalid name'}); return;}
       const room = roomManager.createRoom();
+      room.setInitialBackPenalty(msg.backPenalty === true);
       joinedRoomId = room.roomId;
       room.join(sessionId, ws, msg.name, account);
       send(ws, { type: 'joined', roomId: room.roomId, sessionId });

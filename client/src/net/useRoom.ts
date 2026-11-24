@@ -66,7 +66,7 @@ export function useRoom() {
   }, []);
 
   const createRoom = useCallback(
-    (name: string) => ensureSocket(() => send({ type: 'create', name })),
+    (name: string, backPenalty = false) => ensureSocket(() => send({ type: 'create', name, backPenalty })),
     [ensureSocket, send],
   );
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { EMOTE_COOLDOWN_MS, QUICK_EMOTES, type QuickEmoteId } from './emotes';
 
 interface Props {
-  /** Fires when the player picks a phrase. Local-only today — see handoff for the server message Codex needs to add. */
+  /** Sends one of the predefined phrases through the room server. */
   onSend: (id: QuickEmoteId) => void;
   muted: boolean;
   onToggleMute: () => void;
@@ -23,11 +23,12 @@ export function EmotePicker({ onSend, muted, onToggleMute }: Props) {
   const cooldownPct = onCooldown ? Math.max(0, Math.min(1, (readyAt - now) / EMOTE_COOLDOWN_MS)) : 0;
 
   const pick = (id: QuickEmoteId) => {
-    if (muted || onCooldown) return;
+    if (onCooldown) return;
     onSend(id);
     setReadyAt(Date.now() + EMOTE_COOLDOWN_MS);
     setNow(Date.now());
     setOpen(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
   return (
@@ -38,18 +39,17 @@ export function EmotePicker({ onSend, muted, onToggleMute }: Props) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="빠른 메시지"
-        disabled={muted}
       >
         💬
         {onCooldown && <span className="emote-cooldown-ring" style={{ ['--pct' as string]: cooldownPct }} />}
       </button>
-      <button type="button" className={`emote-mute ${muted ? 'muted' : ''}`} onClick={onToggleMute} aria-pressed={muted}>
+      <button type="button" className={`emote-mute ${muted ? 'muted' : ''}`} onClick={() => {onToggleMute(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur();}} aria-pressed={muted}>
         {muted ? '알림 끔' : '알림 켬'}
       </button>
       {open && (
         <div className="emote-menu" role="menu">
           {QUICK_EMOTES.map((e) => (
-            <button key={e.id} role="menuitem" onClick={() => pick(e.id)} disabled={muted || onCooldown}>
+            <button key={e.id} role="menuitem" onClick={() => pick(e.id)} disabled={onCooldown}>
               {e.label}
             </button>
           ))}

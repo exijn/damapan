@@ -1,5 +1,5 @@
 import { contactHint } from './contactHint';
-import { GameControls, type StrokeMode } from './gameControls';
+import { GameControls, isDirectionalKey, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -13,11 +13,10 @@ interface Props {
   mySessionId: string | null;
   onShoot: (input: ShotInput) => void;
   onHudUpdate: (snap: HudSnapshot) => void;
-  onRestartRequest: () => void;
   helpOpen: boolean;
 }
 
-export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHudUpdate, onRestartRequest, helpOpen }: Props) {
+export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHudUpdate, helpOpen }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const helpOpenRef = useRef(helpOpen);
   useEffect(() => { helpOpenRef.current = helpOpen; }, [helpOpen]);
@@ -71,7 +70,10 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       }
       if (action === 'mode' && controls.mode === 'aim') freeCamera.detachControl();
       if (action === 'mode' && controls.mode === 'camera' && cameraMode === 'free') freeCamera.attachControl(canvas, true);
-      if (action === 'restart') onRestartRequest();
+      if (controls.mode === 'camera' && cameraMode !== 'free' && GameControls.ownsFocus(helpOpenRef.current) && isDirectionalKey(e.key)) {
+        resetFreeCamera(freeCamera, spec);
+        cameraMode = 'free'; scene.activeCamera = freeCamera; freeCamera.attachControl(canvas, true);
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
     window.addEventListener('keydown', onKeyDown);
