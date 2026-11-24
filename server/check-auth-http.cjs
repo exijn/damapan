@@ -50,6 +50,9 @@ async function main() {
   ws.send(JSON.stringify({type:'create',name:'spoofed'}));
   const room = await joined;
   assert.ok(room.roomId);
+  const duplicateRoom=next(ws,'error');
+  ws.send(JSON.stringify({type:'create',name:'another room'}));
+  assert.equal((await duplicateRoom).message,'이미 방에 참가 중입니다.');
   const snapshot = next(ws,'snapshot');
   ws.send(JSON.stringify({type:'setConfig',mode:'threecushion',capacity:2,targetScores:[3],finishCushionMins:[0]}));
   assert.equal((await snapshot).data.lobbyPlayers[0].accountId,signup.json.account.id);

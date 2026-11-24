@@ -61,6 +61,7 @@ export class BilliardsRoom {
     this.conns.push({sessionId, ws});
     for (const old of replaced) if (old.ws !== ws) old.ws.close?.(4000, 'replaced');
     player.connected = true;
+    if (!this.hostSessionId) this.hostSessionId = sessionId;
     const timer = this.disconnectTimers.get(sessionId);
     if (timer) clearTimeout(timer);
     this.disconnectTimers.delete(sessionId);
@@ -100,6 +101,7 @@ export class BilliardsRoom {
     const p = this.lobbyPlayers.find((p) => p.sessionId === sessionId);
     if (p) p.connected = false;
     this.rematchReady.delete(sessionId);
+    if (this.hostSessionId === sessionId) this.hostSessionId = this.lobbyPlayers.find(player => player.connected)?.sessionId ?? null;
 
     if (this.phase === 'lobby') {
       this.lobbyPlayers.forEach(p => { p.ready = false; });
@@ -190,6 +192,7 @@ export class BilliardsRoom {
         if (this.phase !== 'finished' || sessionId !== this.hostSessionId) return;
         this.stopSimLoop(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
         this.rematchReady.clear(); this.processedShots.clear();
+        this.lobbyPlayers = this.lobbyPlayers.filter(player => player.connected);
         this.lobbyPlayers.forEach(p => p.ready = false);
         this.broadcastSnapshot();
         return;
