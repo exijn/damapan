@@ -30,7 +30,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const { babylonEngine, scene, ballMeshes, cueIndicator, contactMarker, topCamera, behindCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, topCamera, behindCamera } = buildTableScene(
       canvas,
       snapshotRef.current.balls.map((b) => b.id),
     );
@@ -130,7 +130,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const turnPlayer = snap.players[snap.turnIndex];
       const mine = turnPlayer?.sessionId === mySessionId;
       onHudUpdate({
-        aimHint: contactHint(contactMarker, cueBallForDisplay, snap.balls, aimAngle, spinSide, isMyTurn()),
+        aimHint: contactHint(cueBallForDisplay, snap.balls, aimAngle, spinSide, isMyTurn()),
         mode: snap.mode,
         turnName: turnPlayer ? `${turnPlayer.name}${mine ? ' (나)' : ' (상대)'}` : '',
         turnIndex: snap.turnIndex,

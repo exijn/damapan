@@ -6,7 +6,7 @@ export function firstContact(cue: AimBall, balls: AimBall[], angle: number) {
   const railX = Math.abs(dx) < 1e-10 ? Infinity : ((dx > 0 ? PLAY_MAX_X : PLAY_MIN_X) - cue.x) / dx;
   const railY = Math.abs(dy) < 1e-10 ? Infinity : ((dy > 0 ? PLAY_MAX_Y : PLAY_MIN_Y) - cue.y) / dy;
   let nearest = Math.max(0, Math.min(railX, railY));
-  let result: { id: string; x: number; y: number; thickness: number; side: number } | null = null;
+  let result: { id: string; x: number; y: number; offset: number } | null = null;
   for (const ball of balls) {
     if (ball.id === cue.id) continue;
     const x = ball.x - cue.x, y = ball.y - cue.y;
@@ -17,8 +17,7 @@ export function firstContact(cue: AimBall, balls: AimBall[], angle: number) {
     const t = along - Math.sqrt(diameter * diameter - lateral * lateral);
     if (t < 0 || t >= nearest) continue;
     nearest = t;
-    result = { id: ball.id, x: (cue.x + dx*t + ball.x)/2, y: (cue.y + dy*t + ball.y)/2,
-      thickness: Math.round((1 - Math.abs(lateral)/diameter)*100), side: Math.sign(lateral) };
+    result = { id: ball.id, x: (cue.x + dx*t + ball.x)/2, y: (cue.y + dy*t + ball.y)/2, offset: lateral / diameter };
   }
   return result;
 }

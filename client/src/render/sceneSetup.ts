@@ -31,7 +31,6 @@ export interface TableScene {
   scene: Scene;
   ballMeshes: Map<string, Mesh>;
   cueIndicator: Mesh;
-  contactMarker: Mesh;
   topCamera: ArcRotateCamera;
   behindCamera: UniversalCamera;
 }
@@ -160,11 +159,6 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): T
   );
   cueIndicator.material = cueMat;
 
-  const contactMarker = MeshBuilder.CreateSphere('first-contact', {diameter: 0.012, segments: 8}, scene);
-  const contactMaterial = new StandardMaterial('first-contact-material', scene);
-  contactMaterial.emissiveColor = new Color3(0.3, 0.95, 1);
-  contactMarker.material = contactMaterial;
-  contactMarker.setEnabled(false);
   // --- cameras ---
   const topCamera = new ArcRotateCamera('top', TOP_CAMERA_ALPHA, TOP_CAMERA_BETA, TOP_CAMERA_RADIUS, Vector3.Zero(), scene);
   topCamera.lowerRadiusLimit = 1.5;
@@ -180,7 +174,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[]): T
   scene.activeCamera = topCamera;
   topCamera.attachControl(canvas, true);
 
-  return { babylonEngine, scene, ballMeshes, cueIndicator, contactMarker, topCamera, behindCamera };
+  return { babylonEngine, scene, ballMeshes, cueIndicator, topCamera, behindCamera };
 }
 
 /** Positions the camera behind the cue ball, looking down the current aim line. */

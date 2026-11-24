@@ -47,8 +47,21 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
         </div>
       </div>
 
+      <div className="contact-panel" aria-label="첫 충돌 두께 보조">
+        <div className="contact-panel-title">첫 충돌</div>
+        {snap.aimHint ? (
+          <>
+            <svg className="contact-diagram" viewBox="0 0 160 102" role="img" aria-label="수구와 첫 충돌 공의 겹침">
+              <circle cx="80" cy="49" r="31" className={`contact-target contact-${snap.aimHint.target}`} />
+              <circle cx={80 - snap.aimHint.offset * 62} cy="49" r="31" className="contact-cue" />
+              <path d="M18 94h124" className="contact-baseline" />
+            </svg>
+            <div className="contact-panel-caption">{snap.aimHint.target === 'red' ? '빨간 공' : snap.aimHint.target === 'white' ? '흰 공' : '노란 공'}</div>
+          </>
+        ) : <div className="contact-panel-empty">첫 접촉 표시 없음</div>}
+        <div className="contact-panel-note">첫 쿠션 전 직선 기준 · 횡회전 제외</div>
+      </div>
       <div className="hud-dock">
-        {snap.aimHint && <div className="aim-hint">{snap.aimHint}</div>}
         <div className="hud-dock-row">
           <div className="hud-power">
             <span className="hud-field-label">파워</span>
