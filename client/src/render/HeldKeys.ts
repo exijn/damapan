@@ -12,7 +12,7 @@ export class HeldKeys extends Set<string> {
     if (start !== undefined) {
       const now = performance.now();
       const held = (now - (this.pressedAt.get(key) ?? now)) / 1000;
-      this.released.set(key, (this.released.get(key) ?? 0) + (now-start)/1000 + Math.max(0, .035-held));
+      this.released.set(key, (this.released.get(key) ?? 0) + (now-start)/1000 + Math.max(0, .020-held));
     }
     this.since.delete(key);
     this.pressedAt.delete(key);
