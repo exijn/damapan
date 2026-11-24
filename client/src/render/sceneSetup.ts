@@ -15,7 +15,13 @@ import {
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
 import { CONTROL_KEYS } from './gameControls';
 
-export const CUE_INDICATOR_LENGTH = 1.30;
+export const CUE_INDICATOR_LENGTH = 1.42;
+const RAIL_HEIGHT = .045;
+const RAIL_THICKNESS = .07;
+// The cushion nose is at the physics boundary. The wooden cap begins behind
+// a narrow cloth-covered apron, leaving room for a real 11 mm cue tip.
+export const RAIL_SETBACK = .012;
+const cueClearanceCache = new WeakMap<TransformNode, { key: string; tilt: number }>();
 
 export const TOP_CAMERA_ALPHA = Math.PI / 2;
 export const TOP_CAMERA_BETA = 0.12;
@@ -89,13 +95,13 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   railMat.diffuseColor = new Color3(0.26, 0.15, 0.075);
   railMat.specularColor = new Color3(0.35, 0.28, 0.16);
   railMat.specularPower = 48;
-  const railHeight = 0.045;
-  const railThickness = 0.07;
+  const railHeight = RAIL_HEIGHT;
+  const railThickness = RAIL_THICKNESS;
   const railDefs: [number, number, number, number][] = [
-    [0, -(TABLE_HEIGHT / 2 + railThickness / 2), TABLE_WIDTH + railThickness * 2, railThickness],
-    [0, TABLE_HEIGHT / 2 + railThickness / 2, TABLE_WIDTH + railThickness * 2, railThickness],
-    [-(TABLE_WIDTH / 2 + railThickness / 2), 0, railThickness, TABLE_HEIGHT],
-    [TABLE_WIDTH / 2 + railThickness / 2, 0, railThickness, TABLE_HEIGHT],
+    [0, -(TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness / 2), TABLE_WIDTH + (RAIL_SETBACK + railThickness) * 2, railThickness],
+    [0, TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness / 2, TABLE_WIDTH + (RAIL_SETBACK + railThickness) * 2, railThickness],
+    [-(TABLE_WIDTH / 2 + RAIL_SETBACK + railThickness / 2), 0, railThickness, TABLE_HEIGHT + RAIL_SETBACK * 2],
+    [TABLE_WIDTH / 2 + RAIL_SETBACK + railThickness / 2, 0, railThickness, TABLE_HEIGHT + RAIL_SETBACK * 2],
   ];
   for (const [x, z, w, d] of railDefs) {
     const rail = MeshBuilder.CreateBox('rail', { width: w, height: railHeight, depth: d }, scene);
@@ -165,10 +171,10 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
     mesh.material = material;
     mesh.parent = cueIndicator;
   };
-  cuePart('blue-tip', 0, .012, .010, .010, new Color3(.09,.25,.43));
-  cuePart('ferrule', .012, .038, .010, .011, new Color3(.93,.89,.75));
-  cuePart('maple-shaft', .038, .94, .011, .025, new Color3(.74,.57,.34));
-  cuePart('dark-grip', .94, CUE_INDICATOR_LENGTH, .025, .029, new Color3(.18,.11,.08));
+  cuePart('blue-tip', 0, .008, .011, .011, new Color3(.09,.25,.43));
+  cuePart('ferrule', .008, .029, .011, .012, new Color3(.93,.89,.75));
+  cuePart('maple-shaft', .029, .96, .012, .027, new Color3(.74,.57,.34));
+  cuePart('dark-grip', .96, CUE_INDICATOR_LENGTH, .027, .030, new Color3(.18,.11,.08));
 
   // Visual only: a layered cloth split, never part of the physics meshes.
   const tearMesh = new TransformNode('cloth-tear', scene);
@@ -270,7 +276,7 @@ export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: str
   camera.alpha = alpha; camera.beta = beta; camera.radius = radius;
 }
 
-export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0): void {
+export function cueRailClearance(x: number, z: number, angle: number, top: number, side: number, radius: number, spec: TableSpec): number {
   const dx = Math.cos(angle), dz = Math.sin(angle);
   // The HUD tip travels 38% of its diameter, i.e. 76% of the ball radius.
   // Clamp diagonal selections to the face of the ball, then meet the sphere
@@ -280,14 +286,58 @@ export function positionCue(cue: TransformNode, x: number, z: number, angle: num
   const fit = radial > radius * .82 ? radius * .82 / radial : 1;
   const tipTop = rawTop * fit, tipSide = rawSide * fit;
   const contactDepth = Math.sqrt(radius * radius - tipTop * tipTop - tipSide * tipSide);
-  const centreDistance = contactDepth + CUE_INDICATOR_LENGTH * Math.cos(elevation) / 2 + .006 + stroke;
+  const tipX = x - dx * contactDepth - dz * tipSide;
+  const tipZ = z - dz * contactDepth + dx * tipSide;
+  const tipY = radius + tipTop;
+  const halfWidth = spec.width / 2 + RAIL_SETBACK;
+  const halfHeight = spec.height / 2 + RAIL_SETBACK;
+  // Check the tapered shaft against all four wooden rail boxes. Sampling the
+  // entire cue also catches diagonal approaches to the corners, for which a
+  // single ray-to-boundary calculation leaves the shaft inside the wood.
+  const intersects = (tilt: number) => {
+    const horizontal = Math.cos(tilt), vertical = Math.sin(tilt);
+    for (let d = .002; d <= CUE_INDICATOR_LENGTH; d += .002) {
+      const px = tipX - dx * d * horizontal;
+      const pz = tipZ - dz * d * horizontal;
+      const py = tipY + d * vertical;
+      const shaftRadius = .006 + .009 * d / CUE_INDICATOR_LENGTH;
+      const sideRail = Math.abs(px) + shaftRadius > halfWidth && Math.abs(px) - shaftRadius < halfWidth + RAIL_THICKNESS && Math.abs(pz) - shaftRadius < halfHeight + RAIL_THICKNESS;
+      const endRail = Math.abs(pz) + shaftRadius > halfHeight && Math.abs(pz) - shaftRadius < halfHeight + RAIL_THICKNESS && Math.abs(px) - shaftRadius < halfWidth + RAIL_THICKNESS;
+      if ((sideRail || endRail) && py - shaftRadius < RAIL_HEIGHT + .002 && py + shaftRadius > 0) return true;
+    }
+    return false;
+  };
+  if (!intersects(0)) return 0;
+  let low = 0, high = 85 * Math.PI / 180;
+  if (intersects(high)) return high;
+  for (let i = 0; i < 10; i++) {
+    const mid = (low + high) / 2;
+    if (intersects(mid)) low = mid;
+    else high = mid;
+  }
+  return high;
+}
+
+export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0, spec: TableSpec = TABLE_SPECS.threecushion): void {
+  const dx = Math.cos(angle), dz = Math.sin(angle);
+  const rawTop = top * radius * .76, rawSide = side * radius * .76;
+  const radial = Math.hypot(rawTop, rawSide);
+  const fit = radial > radius * .82 ? radius * .82 / radial : 1;
+  const tipTop = rawTop * fit, tipSide = rawSide * fit;
+  const contactDepth = Math.sqrt(radius * radius - tipTop * tipTop - tipSide * tipSide);
+  const clearanceKey = `${x}|${z}|${angle}|${top}|${side}|${radius}|${spec.width}`;
+  const cached = cueClearanceCache.get(cue);
+  const visualElevation = elevation > 0 ? elevation : cached?.key === clearanceKey
+    ? cached.tilt : cueRailClearance(x, z, angle, top, side, radius, spec);
+  if (elevation === 0 && cached?.key !== clearanceKey) cueClearanceCache.set(cue, { key: clearanceKey, tilt: visualElevation });
+  const centreDistance = contactDepth + (CUE_INDICATOR_LENGTH / 2 + stroke) * Math.cos(visualElevation);
   cue.position.set(
     x - dx * centreDistance - dz * tipSide,
-    radius + tipTop + CUE_INDICATOR_LENGTH * Math.sin(elevation) / 2,
+    radius + tipTop + (CUE_INDICATOR_LENGTH / 2 + stroke) * Math.sin(visualElevation),
     z - dz * centreDistance + dx * tipSide,
   );
   cue.rotation.y = -angle;
-  cue.rotation.z = Math.PI / 2 - elevation;
+  cue.rotation.z = Math.PI / 2 - visualElevation;
 }
 
 /** Positions the camera behind the cue ball, looking down the current aim line. */
