@@ -1,5 +1,5 @@
 import { contactHint } from './contactHint';
-import { HeldKeys } from './HeldKeys';
+import { GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -16,11 +16,6 @@ interface Props {
   onRestartRequest: () => void;
   helpOpen: boolean;
 }
-
-const AIM_SPEED = 0.45;
-const AIM_SPEED_FINE = 0.012;
-const POWER_SPEED = 0.22;
-const SPIN_SPEED = 0.3;
 
 export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHudUpdate, onRestartRequest, helpOpen }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -40,20 +35,13 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       spec,
     );
 
-    let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number; elevation: number } | null = null;
+    let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number; mode: StrokeMode } | null = null;
     let cameraMode: CameraMode = 'top';
 
-    const keys = new HeldKeys();
-    let aimAngle = -Math.PI / 2;
+    const controls = new GameControls();
     let initialAimSet = false;
-    let power = 0.55;
-    let spinTop = 0;
-    let spinSide = 0;
-    let elevation = 0;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
-
-    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
     const isMyTurn = () => {
       const s = snapshotRef.current;
@@ -61,15 +49,11 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (helpOpenRef.current) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, button')) return;
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
-      keys.add(e.key);
-      if (e.key === ' ' && !e.repeat) {
-        if (isMyTurn() && !pendingShot) pendingShot = { at: performance.now(), angleRad: aimAngle, power, spinTop, spinSide, elevation };
+      const action = controls.keyDown(e, helpOpenRef.current);
+      if (action === 'shoot') {
+        if (isMyTurn() && !pendingShot) pendingShot = { at: performance.now(), ...controls.shotInput() };
       }
-      if ((e.key === 'c' || e.key === 'C') && !e.repeat) {
+      if (action === 'cycle') {
         cameraMode = cameraMode === 'top' ? 'behind' : cameraMode === 'behind' ? 'free' : 'top';
         topCamera.detachControl(); freeCamera.detachControl();
         if (cameraMode === 'top') {
@@ -78,22 +62,21 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
           scene.activeCamera = behindCamera;
         } else {
           scene.activeCamera = freeCamera;
-          freeCamera.attachControl(canvas, true);
+          if (controls.mode === 'camera') freeCamera.attachControl(canvas, true);
         }
       }
-      if (e.key.toLowerCase() === 'v' && !e.repeat) resetFreeCamera(freeCamera, spec);
-      if ((e.key === 'x' || e.key === 'X') && !e.repeat) {
-        spinTop = 0;
-        spinSide = 0;
+      if (action === 'mode' && controls.mode === 'camera' && cameraMode !== 'free') {
+        resetFreeCamera(freeCamera, spec);
+        cameraMode = 'free'; scene.activeCamera = freeCamera; freeCamera.attachControl(canvas, true);
       }
-      if ((e.key === 'r' || e.key === 'R') && !e.repeat) {
-        onRestartRequest();
-      }
+      if (action === 'mode' && controls.mode === 'aim') freeCamera.detachControl();
+      if (action === 'mode' && controls.mode === 'camera' && cameraMode === 'free') freeCamera.attachControl(canvas, true);
+      if (action === 'restart') onRestartRequest();
     };
-    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key);
+    const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    const clearKeys = () => keys.clear();
+    const clearKeys = () => controls.clear();
     window.addEventListener('blur', clearKeys);
 
     babylonEngine.runRenderLoop(() => {
@@ -102,29 +85,16 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       if (!initialAimSet && !snap.moving && snap.balls.length) {
         const cueId = snap.players[snap.turnIndex]?.cueBallId;
         const cue = snap.balls.find(ball => ball.id === cueId);
-        if (cue) { aimAngle = Math.atan2(-cue.y, -cue.x); initialAimSet = true; }
+        if (cue) { controls.aimAngle = Math.atan2(-cue.y, -cue.x); initialAimSet = true; }
       }
 
-      if (helpOpenRef.current) { keys.clear(); pendingShot = null; }
+      if (!GameControls.ownsFocus(helpOpenRef.current)) { controls.clear(); pendingShot = null; }
 
       if (pendingShot && !isMyTurn()) pendingShot = null;
       if (pendingShot && performance.now() - pendingShot.at >= 180) { onShoot(pendingShot); pendingShot = null; }
-      if (!helpOpenRef.current && isMyTurn() && !pendingShot) {
-        const fine = keys.has('Shift') || keys.seconds('Shift') > 0;
-        const aimSpeed = fine ? AIM_SPEED_FINE : AIM_SPEED;
-        aimAngle -= aimSpeed * keys.seconds('ArrowLeft');
-        aimAngle += aimSpeed * keys.seconds('ArrowRight');
-        power = clamp(power + POWER_SPEED * keys.seconds('ArrowUp'), 0.05, 1);
-        power = clamp(power - POWER_SPEED * keys.seconds('ArrowDown'), 0.05, 1);
-        spinTop = clamp(spinTop + SPIN_SPEED * (keys.seconds('w') + keys.seconds('W')), -1, 1);
-        spinTop = clamp(spinTop - SPIN_SPEED * (keys.seconds('s') + keys.seconds('S')), -1, 1);
-        spinSide = clamp(spinSide + SPIN_SPEED * (keys.seconds('d') + keys.seconds('D')), -1, 1);
-        spinSide = clamp(spinSide - SPIN_SPEED * (keys.seconds('a') + keys.seconds('A')), -1, 1);
-        elevation = clamp(elevation + 0.25 * (keys.seconds('e') + keys.seconds('E')) - 0.25 * (keys.seconds('q') + keys.seconds('Q')), 0, 0.35);
-      }
-
-      if (cameraMode === 'free' && !helpOpenRef.current) moveFreeCamera(freeCamera, keys, spec);
-      keys.discard();
+      controls.tick(GameControls.ownsFocus(helpOpenRef.current) && isMyTurn() && !pendingShot);
+      if (cameraMode === 'free' && controls.mode === 'camera' && GameControls.ownsFocus(helpOpenRef.current)) moveFreeCamera(freeCamera, controls.held, spec);
+      controls.discard();
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
         if (mesh) { mesh.position.set(ball.x, spec.ballRadius, ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
@@ -139,19 +109,19 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         cueIndicator.setEnabled(true);
         const progress = pendingShot ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
         const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : 0;
-        positionCue(cueIndicator, cueBallForDisplay.x, cueBallForDisplay.y, aimAngle, spinTop, spinSide, elevation, spec.ballRadius, stroke);
+        positionCue(cueIndicator, cueBallForDisplay.x, cueBallForDisplay.y, controls.aimAngle, controls.spinTop, controls.spinSide, controls.stroke === 'masse' ? 75*Math.PI/180 : 0, spec.ballRadius, stroke);
       } else {
         cueIndicator.setEnabled(false);
       }
 
       if (cameraMode === 'behind' && cueBallForDisplay) {
-        updateBehindCamera(behindCamera, cueBallForDisplay.x, cueBallForDisplay.y, aimAngle);
+        updateBehindCamera(behindCamera, cueBallForDisplay.x, cueBallForDisplay.y, controls.aimAngle);
       }
 
       const turnPlayer = snap.players[snap.turnIndex];
       const mine = turnPlayer?.sessionId === mySessionId;
       onHudUpdate({
-        aimHint: contactHint(cueBallForDisplay, snap.balls, aimAngle, spinSide, isMyTurn(), spec),
+        aimHint: contactHint(cueBallForDisplay, snap.balls, controls.aimAngle, controls.spinSide, isMyTurn(), spec),
         mode: snap.mode,
         turnName: turnPlayer ? `${turnPlayer.name}${mine ? ' (나)' : ' (상대)'}` : '',
         turnIndex: snap.turnIndex,
@@ -162,10 +132,12 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         reachedTarget: snap.players.map(p => p.reachedTarget),
         forfeited: snap.players.map(p => p.forfeited),
         liveCushionCount: snap.liveCushionCount,
-        power,
-        spinTop,
-        spinSide,
-        elevation,
+        power: controls.power,
+        spinTop: controls.spinTop,
+        spinSide: controls.spinSide,
+        elevation: controls.stroke === 'masse' ? 75*Math.PI/180 : 0,
+        controlMode: controls.mode,
+        strokeMode: controls.stroke,
         cameraMode,
         moving: snap.moving,
         winnerName: snap.winnerIndex !== null ? (snap.players[snap.winnerIndex]?.name ?? null) : null,

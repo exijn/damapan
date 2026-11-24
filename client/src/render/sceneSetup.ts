@@ -254,14 +254,16 @@ export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: H
   camera.radius = Math.min(5.5, Math.max(base, horizontalRadius, verticalRadius));
 }
 
-export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: string): number}, spec: TableSpec): void {
+export function moveFreeCamera(camera: ArcRotateCamera, input: {seconds(key: string): number; has(key: string): boolean}, spec: TableSpec): void {
   const delta = (positive: string, negative: string) => input.seconds(positive) - input.seconds(negative);
-  const alpha = camera.alpha + delta('l','h') * .9;
-  const beta = Math.max(.18, Math.min(1.20, camera.beta + delta('k','i') * .6));
-  const radius = Math.max(spec.width*.72, Math.min(spec.width*1.75, camera.radius + delta('[',']') * 1.2));
+  const fine = input.has('shift');
+  const alpha = camera.alpha + delta('arrowright','arrowleft') * (fine ? .18 : .9);
+  const vertical = delta('arrowup','arrowdown');
+  const beta = Math.max(.18, Math.min(1.20, camera.beta + (fine ? 0 : vertical * .6)));
+  const radius = Math.max(spec.width*.72, Math.min(spec.width*1.75, camera.radius + (fine ? vertical * 1.2 : 0)));
   const target = camera.target.clone();
-  target.x = Math.max(-spec.width*.42, Math.min(spec.width*.42, target.x + delta('o','u')*.5));
-  target.z = Math.max(-spec.height*.42, Math.min(spec.height*.42, target.z + delta('n','j')*.5));
+  target.x = Math.max(-spec.width*.42, Math.min(spec.width*.42, target.x + delta('d','a')*.5));
+  target.z = Math.max(-spec.height*.42, Math.min(spec.height*.42, target.z + delta('s','w')*.5));
   // Babylon setTarget can recompute orbit angles and radius from the old position.
   camera.setTarget(target);
   camera.alpha = alpha; camera.beta = beta; camera.radius = radius;

@@ -3,8 +3,9 @@ const { BilliardsEngine } = require('./dist/game/engine');
 const { BilliardsRoom } = require('./dist/rooms/BilliardsRoom');
 const { TABLE_SPECS, ballBounds } = require('./dist/game/tableSpec');
 
-const dig = {angleRad:0,power:.6,spinTop:-.8,spinSide:0,elevation:.32};
-const ordinary = {...dig,elevation:.1};
+const dig = {angleRad:0,power:.6,spinTop:-.8,spinSide:0,mode:'masse'};
+const ordinary = {...dig,mode:'normal'};
+const legacyHeight = {...ordinary,elevation:75};
 const fake = () => ({OPEN:1,readyState:1,messages:[],send(raw){this.messages.push(JSON.parse(raw));}});
 const settle = engine => {for(let i=0;i<20000 && engine.moving;i++) engine.step(1/240);assert.equal(engine.moving,false);};
 
@@ -22,6 +23,9 @@ for (const [mode, spec] of Object.entries(TABLE_SPECS)) {
  settle(engine);
  assert.equal(engine.players[0].score,0);
  assert.equal(engine.lastOutcome,null);
+ assert.equal(BilliardsEngine.isDigShot(ordinary),false);
+ assert.equal(BilliardsEngine.isDigShot(legacyHeight),false);
+ assert.equal(BilliardsEngine.isDigShot(dig),true);
 }
 
 const setup = count => {

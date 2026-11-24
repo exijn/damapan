@@ -20,6 +20,7 @@ export class BilliardsRoom {
   private conns: Conn[] = [];
   private capacity = 2;
   private mode: GameMode = 'fourball';
+  private backPenalty = false;
   private hostSessionId: string | null = null;
   private lobbyPlayers: LobbyPlayer[] = [];
   private sessionIds: string[] | null = null;
@@ -147,6 +148,7 @@ export class BilliardsRoom {
         this.capacity = capacity;
         this.lobbyPlayers.forEach(p => { p.ready = false; });
         this.mode = msg.mode;
+        this.backPenalty = msg.mode === 'fourball' && msg.backPenalty === true;
         this.lobbyPlayers.forEach((p, i) => {
           p.targetScoreDraft = msg.targetScores[i] ?? p.targetScoreDraft;
           p.finishCushionMinDraft = msg.finishCushionMins[i] ?? p.finishCushionMinDraft;
@@ -169,8 +171,8 @@ export class BilliardsRoom {
         const shooterSessionId = this.sessionIds[this.engine.turnIndex];
         if (sessionId !== shooterSessionId) return;
         if (!this.engine.canShoot()) return;
-        if (!msg.input || ![msg.input.angleRad,msg.input.power,msg.input.spinTop,msg.input.spinSide,msg.input.elevation ?? 0].every(Number.isFinite)) return;
-        if (msg.input.power < .05 || msg.input.power > 1 || Math.abs(msg.input.spinTop) > 1 || Math.abs(msg.input.spinSide) > 1 || (msg.input.elevation ?? 0) < 0 || (msg.input.elevation ?? 0) > .35) return;
+        if (!msg.input || ![msg.input.angleRad,msg.input.power,msg.input.spinTop,msg.input.spinSide].every(Number.isFinite)) return;
+        if (msg.input.power < .05 || msg.input.power > 1 || Math.abs(msg.input.spinTop) > 1 || Math.abs(msg.input.spinSide) > 1 || (msg.input.mode !== undefined && !['normal','masse'].includes(msg.input.mode))) return;
         if (typeof msg.shotId !== 'string' || !msg.shotId || msg.shotId.length > 80) return;
         const id = `${sessionId}:${msg.shotId}`;
         if (this.processedShots.has(id)) return;
@@ -228,6 +230,7 @@ export class BilliardsRoom {
       { name: p0.name, targetScore: p0.targetScoreDraft, finishCushionMin: p0.finishCushionMinDraft },
       { name: p1.name, targetScore: p1.targetScoreDraft, finishCushionMin: p1.finishCushionMinDraft },
       this.lobbyPlayers.slice(2).map(p => ({ name: p.name, targetScore: p.targetScoreDraft, finishCushionMin: p.finishCushionMinDraft })),
+      this.backPenalty,
     );
     this.phase = 'playing';
     if (this.engine.moving) this.startSimLoop();
@@ -278,7 +281,7 @@ export class BilliardsRoom {
       forfeitReason: player.forfeitReason,
     }));
     // Guest-only matches have no permanent account record.
-    if (participants.some(p => p.accountId)) this.recordQueue.push({id:this.matchId, playedAt:new Date().toISOString(), mode:this.mode, reason:result.reason, winnerAccountId:participants[result.winnerIndex]?.accountId ?? null, participants});
+    if (participants.some(p => p.accountId)) this.recordQueue.push({id:this.matchId, playedAt:new Date().toISOString(), mode:this.mode, backPenalty:this.backPenalty, reason:result.reason, winnerAccountId:participants[result.winnerIndex]?.accountId ?? null, participants});
     this.recordedMatchId = this.matchId;
     this.flushRecords();
   }
@@ -299,7 +302,7 @@ export class BilliardsRoom {
   }
 
   private broadcastSnapshot(): void {
-    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady], this.matchId);
+    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady], this.matchId, this.backPenalty);
     const payload: ServerMessage = { type: 'snapshot', data: snap };
     const raw = JSON.stringify(payload);
     for (const c of this.conns) {

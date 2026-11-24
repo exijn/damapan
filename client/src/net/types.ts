@@ -14,6 +14,7 @@ export interface RoomSnapshot {
   capacity: number;
   phase: 'lobby' | 'playing' | 'finished';
   mode: GameMode;
+  backPenalty: boolean;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
   turnIndex: number;
@@ -29,6 +30,7 @@ export interface RoomSnapshot {
     sessionId: string;
     name: string;
     score: number;
+    everScored: boolean;
     targetScore: number;
     finishCushionMin: number;
     reachedTarget: boolean;

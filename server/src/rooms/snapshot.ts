@@ -17,6 +17,7 @@ export interface RoomSnapshot {
   capacity: number;
   phase: 'lobby' | 'playing' | 'finished';
   mode: GameMode;
+  backPenalty: boolean;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
   turnIndex: number;
@@ -33,6 +34,7 @@ export interface RoomSnapshot {
     sessionId: string;
     name: string;
     score: number;
+    everScored: boolean;
     targetScore: number;
     finishCushionMin: number;
     reachedTarget: boolean;
@@ -55,12 +57,14 @@ export function buildSnapshot(
   capacity = 2,
   rematchReady: string[] = [],
   matchId: string | null = null,
+  backPenalty = false,
 ): RoomSnapshot {
   return {
     roomId,
     capacity,
     phase,
     mode,
+    backPenalty,
     hostSessionId,
     lobbyPlayers,
     turnIndex: engine ? engine.turnIndex : 0,
@@ -79,6 +83,7 @@ export function buildSnapshot(
             sessionId: sessionIds[i],
             name: p.config.name,
             score: p.score,
+            everScored: p.everScored,
             targetScore: p.config.targetScore,
             finishCushionMin: p.config.finishCushionMin,
             reachedTarget: p.reachedTarget,

@@ -15,6 +15,7 @@ export class BilliardsEngine {
   mode: GameMode;
   players: PlayerRuntime[];
   practice = false;
+  backPenalty = false;
   private opening = false;
   turnIndex = 0;
   balls: Ball[] = [];
@@ -27,11 +28,12 @@ export class BilliardsEngine {
   tear: { x: number; y: number; serial: number } | null = null;
   private tearSerial = 0;
 
-  constructor(mode: GameMode, p0: PlayerConfig, p1?: PlayerConfig, extra: PlayerConfig[] = []) {
+  constructor(mode: GameMode, p0: PlayerConfig, p1?: PlayerConfig, extra: PlayerConfig[] = [], backPenalty = false) {
     this.mode = mode;
     this.practice = !p1;
+    this.backPenalty = !this.practice && mode === 'fourball' && backPenalty;
     this.players = [p0, ...(p1 ? [p1, ...extra] : [])].map((config, i) => ({
-      config, score: 0, cueBallId: i % 2 === 0 ? WHITE : YELLOW, reachedTarget: false, won: false, forfeited: false, forfeitReason: null,
+      config, score: 0, everScored: false, cueBallId: i % 2 === 0 ? WHITE : YELLOW, reachedTarget: false, won: false, forfeited: false, forfeitReason: null,
     }));
     this.setupBreak();
   }
@@ -69,9 +71,9 @@ export class BilliardsEngine {
     return !this.moving && this.winnerIndex === null && (!this.tear || !this.practice) && !this.getCurrentPlayer().forfeited;
   }
 
-  /** Steep cue, low tip and enough force to contact the cloth. */
+  /** An explicit massé stroke is the only shot eligible for the cloth event. */
   static isDigShot(input: ShotInput): boolean {
-    return Number.isFinite(input?.elevation) && (input.elevation ?? 0) >= .28 && input.spinTop <= -.55 && input.power >= .35;
+    return input?.mode === 'masse';
   }
 
   private advanceTurn(): void {
@@ -114,7 +116,7 @@ export class BilliardsEngine {
 
   shoot(input: ShotInput, tear = false): boolean {
     if (!this.canShoot()) return false;
-    if (!input || ![input.angleRad, input.power, input.spinTop, input.spinSide, input.elevation ?? 0].every(Number.isFinite)) return false;
+    if (!input || ![input.angleRad, input.power, input.spinTop, input.spinSide].every(Number.isFinite) || (input.mode !== undefined && input.mode !== 'normal' && input.mode !== 'masse')) return false;
     const cue = this.getBall(this.getCurrentPlayer().cueBallId);
     if (tear && BilliardsEngine.isDigShot(input)) {
       this.tear = { x: cue.pos.x, y: cue.pos.y, serial: ++this.tearSerial };
@@ -124,7 +126,7 @@ export class BilliardsEngine {
     }
     const dir = fromAngle(input.angleRad);
     const speed = Math.max(0.05, Math.min(1, input.power)) * MAX_SHOT_SPEED;
-    const elevation = Math.max(0, Math.min(0.35, input.elevation ?? 0));
+    const elevation = input.mode === 'masse' ? 75 * Math.PI / 180 : 0;
     const spinTop = Math.max(-1, Math.min(1, input.spinTop));
     const spinSide = Math.max(-1, Math.min(1, input.spinSide));
     cue.vel = scale(dir, speed * Math.cos(elevation));
@@ -164,10 +166,12 @@ export class BilliardsEngine {
     if (this.mode === 'fourball') {
       const result = evaluateFourBallShot(this.events, player.cueBallId, oppositeCue, [RED1, RED2]);
       if (result.foul) {
+        if (this.backPenalty && !player.everScored) player.score -= 1;
         this.lastOutcome = { kind: 'foul', message: `${player.config.name} 파울 (상대 수구 접촉)${this.practice ? ' · 계속 연습' : ' - 턴 교대'}` };
         this.advanceTurn();
       } else if (result.scored) {
         player.score += 1;
+        player.everScored = true;
         if (player.score >= player.config.targetScore) {
           player.reachedTarget = true;
           if (result.cushionCount >= player.config.finishCushionMin) {
@@ -192,6 +196,7 @@ export class BilliardsEngine {
       const result = evaluateThreeCushionShot(this.events, player.cueBallId, targets);
       if (result.scored) {
         player.score += 1;
+        player.everScored = true;
         if (player.score >= player.config.targetScore) {
           this.finish('target-score', this.turnIndex);
           this.lastOutcome = { kind: 'finish-win', message: `${player.config.name} ${player.config.targetScore}점 달성! 승리!` };

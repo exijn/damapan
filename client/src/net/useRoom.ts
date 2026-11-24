@@ -70,8 +70,8 @@ export function useRoom() {
   );
 
   const setConfig = useCallback(
-    (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number) =>
-      send({ type: 'setConfig', mode, targetScores, finishCushionMins, capacity }),
+    (mode: GameMode, targetScores: number[], finishCushionMins: number[], capacity?: number, backPenalty?: boolean) =>
+      send({ type: 'setConfig', mode, targetScores, finishCushionMins, capacity, backPenalty }),
     [send],
   );
 

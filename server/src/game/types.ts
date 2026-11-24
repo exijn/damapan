@@ -11,6 +11,7 @@ export interface PlayerConfig {
 export interface PlayerRuntime {
   config: PlayerConfig;
   score: number;
+  everScored: boolean;
   cueBallId: string;
   /** 4구 전용: 다마에 도달해 마무리 국면에 들어갔는지 */
   reachedTarget: boolean;
@@ -24,7 +25,7 @@ export interface ShotInput {
   power: number; // 0..1
   spinTop: number; // -1..1 (draw .. follow)
   spinSide: number; // -1..1 (left .. right english)
-  elevation?: number; // cue tilt radians, 0..0.35
+  mode?: 'normal' | 'masse';
 }
 
 export type ShotOutcome =

@@ -8,7 +8,7 @@ export type PublicAccount = { id: string; username: string; nickname: string; av
 type Account = PublicAccount & { passwordSalt: string; passwordHash: string };
 type Session = { accountId: string; expiresAt: number };
 export type StoredMatch = {
-  id: string; playedAt: string; mode: GameMode; reason: EndReason; winnerAccountId: string | null;
+  id: string; playedAt: string; mode: GameMode; backPenalty?: boolean; reason: EndReason; winnerAccountId: string | null;
   participants: { accountId: string | null; nickname: string; avatarId: string | null; targetScore: number; finishCushionMin: number; score: number; outcome: 'win' | 'loss' | 'forfeit'; forfeitReason: 'cloth-tear' | 'quit' | null; }[];
 };
 type Data = { accounts: Account[]; sessions: Record<string, Session>; matches: StoredMatch[] };

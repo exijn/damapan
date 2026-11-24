@@ -2,16 +2,16 @@ const assert = require('node:assert/strict');
 const { BilliardsEngine } = require('./dist/game/engine');
 const { createBall, stepPhysics, isMoving } = require('./dist/game/physics');
 const cases = [
-  ['center-soft', .15, 0, 0, 0], ['center-medium', .5, 0, 0, 0], ['center-hard', .9, 0, 0, 0],
-  ['follow', .5, .65, 0, 0], ['draw', .5, -.65, 0, 0],
-  ['left-cushion', .6, 0, -.6, 0], ['right-cushion', .6, 0, .6, 0],
-  ['raised-cue', .5, -.4, 0, .25],
+  ['center-soft', .15, 0, 0, 'normal'], ['center-medium', .5, 0, 0, 'normal'], ['center-hard', .9, 0, 0, 'normal'],
+  ['follow', .5, .65, 0, 'normal'], ['draw', .5, -.65, 0, 'normal'],
+  ['left-cushion', .6, 0, -.6, 'normal'], ['right-cushion', .6, 0, .6, 'normal'],
+  ['masse', .5, -.4, .5, 'masse'],
 ];
-for (const [name, power, spinTop, spinSide, elevation] of cases) {
+for (const [name, power, spinTop, spinSide, mode] of cases) {
   const e = new BilliardsEngine('threecushion', {name:'solo',targetScore:50,finishCushionMin:0});
   for(let i=0;i<20000 && e.moving;i++) e.step(1/240);
   e.balls = [createBall('white',{x:-1,y:0})];
-  assert.equal(e.shoot({angleRad:0,power,spinTop,spinSide,elevation}),true);
+  assert.equal(e.shoot({angleRad:0,power,spinTop,spinSide,mode}),true);
   let travel=0, peakDelta=0, previous=Math.hypot(...Object.values(e.balls[0].vel)), steps=0;
   const first=Math.hypot(...Object.values(e.balls[0].vel));
   while(e.moving && steps<10000) {
@@ -48,6 +48,6 @@ const guarded = new BilliardsEngine('threecushion', {name:'solo',targetScore:50,
 for(let i=0;i<20000 && guarded.moving;i++) guarded.step(1/240);
 assert.equal(guarded.shoot({angleRad:0,power:.5,spinTop:NaN,spinSide:0}),false);
 assert.equal(guarded.moving,false);
-assert.equal(guarded.shoot({angleRad:0,power:.5,spinTop:100,spinSide:0,elevation:100}),true);
+assert.equal(guarded.shoot({angleRad:0,power:.5,spinTop:100,spinSide:0,mode:'normal',elevation:100}),true);
 assert.ok(Math.abs(guarded.getBall('white').angular.z) < 200);
-console.log('PASS: invalid shot rejected and out-of-range spin/elevation clamped');
+console.log('PASS: invalid shot rejected; legacy elevation ignored and spin clamped');
