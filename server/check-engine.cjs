@@ -21,4 +21,13 @@ for(const mode of ['fourball','threecushion']) {
  practice.shoot({angleRad:0.7,power:0.3,spinTop:0.5,spinSide:0.4}); settle(practice);
  for(const b of practice.balls) assert.ok(Math.abs(Math.hypot(...b.orientation)-1)<1e-9);
 }
-console.log('PASS: 3/4-ball scoring, shared-cue independent scores, wraparound, solo miss/foul, normalized rotation');
+const normalWin=new BilliardsEngine('fourball',{name:'winner',targetScore:1,finishCushionMin:0},{name:'opponent',targetScore:1,finishCushionMin:0});
+settle(normalWin);
+normalWin.events=[hit('white','red1'),hit('white','red2')];
+normalWin.resolveShot();
+assert.equal(normalWin.result.reason,'target-score');
+assert.equal(normalWin.result.winnerIndex,0);
+const fixedResult=JSON.stringify(normalWin.result);
+normalWin.forfeitPlayer(0,'quit');
+assert.equal(JSON.stringify(normalWin.result),fixedResult);
+console.log('PASS: 3/4-ball scoring, shared-cue scores, solo rules, normal result finality, rotation');
