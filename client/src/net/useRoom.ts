@@ -18,6 +18,10 @@ export function useRoom() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [lastEmote, setLastEmote] = useState<{sessionId:string;emoteId:string;serial:number}|null>(null);
+  const [emotesMuted, setEmotesMuted] = useState(() => localStorage.getItem('damapan-emotes-muted') === 'true');
+  const muteRef = useRef(emotesMuted);
+  useEffect(() => {muteRef.current=emotesMuted;localStorage.setItem('damapan-emotes-muted',String(emotesMuted));},[emotesMuted]);
 
   const ensureSocket = useCallback((onOpen: () => void) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -44,6 +48,8 @@ export function useRoom() {
         setSnapshot(msg.data as RoomSnapshot);
       } else if (msg.type === 'error') {
         setError(msg.message);
+      } else if (msg.type === 'emote' && !muteRef.current) {
+        setLastEmote({sessionId:msg.sessionId,emoteId:msg.emoteId,serial:msg.serial});
       }
     };
   }, []);
@@ -80,15 +86,17 @@ export function useRoom() {
   const restart = useCallback(() => send({ type: 'restart' }), [send]);
   const rematchReady = useCallback((ready: boolean) => send({type:'rematchReady', ready}), [send]);
   const returnLobby = useCallback(() => send({type:'returnLobby'}), [send]);
+  const sendEmote = useCallback((emoteId:string) => send({type:'emote',emoteId}),[send]);
 
   const disconnect = useCallback(() => {
     wsRef.current?.close();
     wsRef.current = null;
     setSnapshot(null);
     setSessionId(null);
+    setLastEmote(null);
     savedSession.current = null;
     sessionStorage.removeItem('damapan-room');
   }, []);
 
-  return { snapshot, sessionId, error, connecting, createRoom, joinRoom, setConfig, setReady, shoot, restart, rematchReady, returnLobby, disconnect };
+  return { snapshot, sessionId, error, connecting, createRoom, joinRoom, setConfig, setReady, shoot, restart, rematchReady, returnLobby, disconnect, sendEmote, lastEmote, emotesMuted, setEmotesMuted };
 }
