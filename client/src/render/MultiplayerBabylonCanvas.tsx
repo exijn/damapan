@@ -87,7 +87,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       controls.discard();
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
-        if (mesh) { mesh.position.set(ball.x, spec.ballRadius, ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
+        if (mesh) { mesh.position.set(ball.x, spec.ballRadius + (ball.height ?? 0), ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
       updateTearVisual(tearMesh, snap.tear, performance.now(), tearStarted);
 

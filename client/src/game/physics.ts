@@ -1,7 +1,9 @@
 import {
+  AIRBORNE_CLEARANCE,
   BALL_RESTITUTION,
   CUSHION_RESTITUTION,
   CUSHION_FRICTION,
+  GRAVITY,
   ROLLING_FRICTION,
   STOP_SPEED_EPS,
 } from './constants';
@@ -24,6 +26,9 @@ export interface Ball {
   orientation: [number, number, number, number];
   angular: { x: number; y: number; z: number };
   state: 'stationary' | 'sliding' | 'rolling';
+  /** Height above the cloth. Zero except briefly after a masse/dig shot's hop. */
+  height: number;
+  heightVel: number;
 }
 
 export type PhysicsEvent =
@@ -31,11 +36,23 @@ export type PhysicsEvent =
   | { type: 'cushion'; ball: string; rail: 'left' | 'right' | 'top' | 'bottom'; t: number };
 
 export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecushion.ballRadius): Ball {
-  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary' };
+  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary', height: 0, heightVel: 0 };
 }
 
 export function isMoving(balls: Ball[]): boolean {
-  return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS || Math.abs(b.angular.y) >= 0.01);
+  return balls.some((b) => b.state !== 'stationary' || length(b.vel) > STOP_SPEED_EPS || Math.abs(b.angular.y) >= 0.01 || b.height > 0 || b.heightVel !== 0);
+}
+
+function integrateOrientation(ball: Ball, dt: number): void {
+  const wx = ball.angular.x, wy = ball.angular.y, wz = ball.angular.z;
+  const magnitude = Math.hypot(wx, wy, wz);
+  if (magnitude === 0) return;
+  const half = magnitude*dt/2, k = Math.sin(half)/magnitude;
+  const a=wx*k,b=wy*k,c=wz*k,d=Math.cos(half);
+  const [x,y,z,w]=ball.orientation;
+  const q: [number,number,number,number]=[d*x+a*w+b*z-c*y,d*y-a*z+b*w+c*x,d*z+a*y-b*x+c*w,d*w-a*x-b*y-c*z];
+  const norm=Math.hypot(...q);
+  ball.orientation=q.map(v=>v/norm) as typeof q;
 }
 
 function cushionContact(ball: Ball, axis: 'x' | 'y', sign: -1 | 1): void {
@@ -56,6 +73,16 @@ function cushionContact(ball: Ball, axis: 'x' | 'y', sign: -1 | 1): void {
 export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: PhysicsEvent[], spec: TableSpec = TABLE_SPECS.threecushion): void {
   for (const ball of balls) {
     const r = ball.radius;
+    if (ball.height > 0 || ball.heightVel !== 0) {
+      // Airborne: no cloth contact, so no rolling friction or spin-driven curve —
+      // just free-fall in height and a straight line in the table plane.
+      ball.heightVel -= GRAVITY * dt;
+      ball.height += ball.heightVel * dt;
+      if (ball.height <= 0) { ball.height = 0; ball.heightVel = 0; }
+      integrateOrientation(ball, dt);
+      ball.pos = add(ball.pos, scale(ball.vel, dt));
+      continue;
+    }
     const slip = {x: ball.vel.x - ball.angular.z*r, y: ball.vel.y + ball.angular.x*r};
     const slipSpeed = length(slip);
     const speed = length(ball.vel);
@@ -80,16 +107,7 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
     }
     ball.angular.y *= Math.exp(-3*dt);
     if (Math.abs(ball.angular.y) < 0.01) ball.angular.y = 0;
-    const wx = ball.angular.x, wy = ball.angular.y, wz = ball.angular.z;
-    const magnitude = Math.hypot(wx,wy,wz);
-    if (magnitude > 0) {
-      const half = magnitude*dt/2, k = Math.sin(half)/magnitude;
-      const a=wx*k,b=wy*k,c=wz*k,d=Math.cos(half);
-      const [x,y,z,w]=ball.orientation;
-      const q: [number,number,number,number]=[d*x+a*w+b*z-c*y,d*y-a*z+b*w+c*x,d*z+a*y-b*x+c*w,d*w-a*x-b*y-c*z];
-      const norm=Math.hypot(...q);
-      ball.orientation=q.map(v=>v/norm) as typeof q;
-    }
+    integrateOrientation(ball, dt);
     ball.pos = add(ball.pos, scale(ball.vel, dt));
   }
 
@@ -97,6 +115,7 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
   // Side spin's tangential velocity at the rail contact is opposed by
   // friction; the sideways impulse therefore has the opposite sign.
   for (const ball of balls) {
+    if (ball.height > AIRBORNE_CLEARANCE) continue; // jumped clear of the rails
     const bounds = ballBounds(spec, ball.radius);
     if (ball.pos.x < bounds.minX) {
       ball.pos.x = bounds.minX;
@@ -123,6 +142,7 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
     for (let j = i + 1; j < balls.length; j++) {
       const a = balls[i];
       const b = balls[j];
+      if (a.height > AIRBORNE_CLEARANCE || b.height > AIRBORNE_CLEARANCE) continue; // one of them jumped clear
       const delta = sub(b.pos, a.pos);
       const dist = length(delta);
       const minDist = a.radius + b.radius;
@@ -160,5 +180,7 @@ export function cloneBalls(balls: Ball[]): Ball[] {
     orientation: [...b.orientation],
     angular: {...b.angular},
     state: b.state,
+    height: b.height,
+    heightVel: b.heightVel,
   }));
 }

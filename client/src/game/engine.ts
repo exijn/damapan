@@ -1,5 +1,5 @@
 import { createFourBallBreak, generateBreakPositions } from './breakSetup';
-import { MAX_SHOT_SPEED } from './constants';
+import { JUMP_LAUNCH_SPEED, MAX_SHOT_SPEED } from './constants';
 import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
 import { TABLE_SPECS } from './tableSpec';
 import { evaluateFourBallShot, evaluateThreeCushionShot } from './rules';
@@ -141,6 +141,10 @@ export class BilliardsEngine {
     };
     cue.state = 'sliding';
     cue.spin = { top: spinTop, side: spinSide };
+    // A masse/dig shot also hops the cue ball briefly, clearing rails and
+    // other balls in its path until it lands and resumes normal contact.
+    cue.height = 0;
+    cue.heightVel = input.mode === 'masse' ? Math.max(0.05, Math.min(1, input.power)) * JUMP_LAUNCH_SPEED : 0;
     this.tear = null;
     this.events = [];
     this.elapsed = 0;

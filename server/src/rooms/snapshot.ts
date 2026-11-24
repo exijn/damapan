@@ -46,7 +46,7 @@ export interface RoomSnapshot {
     accountId?: string;
     avatarId?: string;
   }[];
-  balls: { id: string; x: number; y: number; orientation?: [number, number, number, number] }[];
+  balls: { id: string; x: number; y: number; height?: number; orientation?: [number, number, number, number] }[];
 }
 
 export function buildSnapshot(
@@ -101,6 +101,6 @@ export function buildSnapshot(
             avatarId: lobbyPlayers[i]?.avatarId,
           }))
         : [],
-    balls: engine ? engine.balls.map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y, orientation: b.orientation })) : [],
+    balls: engine ? engine.balls.map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y, height: b.height, orientation: b.orientation })) : [],
   };
 }

@@ -44,5 +44,5 @@ export interface RoomSnapshot {
     forfeited: boolean;
     cueBallId: string;
   }[];
-  balls: { id: string; x: number; y: number; orientation?: [number, number, number, number] }[];
+  balls: { id: string; x: number; y: number; height?: number; orientation?: [number, number, number, number] }[];
 }

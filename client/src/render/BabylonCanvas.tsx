@@ -145,7 +145,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       // sync meshes
       for (const ball of engine.balls) {
         const mesh = ballMeshes.get(ball.id);
-        if (mesh) { mesh.position.set(ball.pos.x, ball.radius, ball.pos.y); mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
+        if (mesh) { mesh.position.set(ball.pos.x, ball.radius + ball.height, ball.pos.y); mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
       updateTearVisual(tearMesh, engine.tear, performance.now(), tearStarted);
 
