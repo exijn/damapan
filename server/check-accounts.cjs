@@ -37,6 +37,8 @@ try {
   assert.equal(room.phase, 'finished');
   assert.equal(store.records(bob.id).overall.wins, 1);
   assert.equal(store.records(alice.id).overall.forfeits, 1);
+  assert.equal(store.records(alice.id).opponents[bob.id].nickname,'바비');
+  assert.equal(store.records(alice.id).opponents[bob.id].wins,0);
   assert.equal(store.records(alice.id).recent[0].id, id);
   assert.equal(new AccountStore(path).records(bob.id).overall.played, 1);
   assert.equal(store.saveMatch(store.records(bob.id).recent[0]), false);

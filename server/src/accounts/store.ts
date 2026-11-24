@@ -99,10 +99,15 @@ export class AccountStore {
   records(accountId: string) {
     const matches = this.data.matches.filter(m => m.participants.some(p => p.accountId === accountId));
     const tally = (list: StoredMatch[]) => ({played: list.length, wins: list.filter(m => m.winnerAccountId === accountId).length, losses: list.filter(m => m.winnerAccountId !== accountId).length, forfeits: list.filter(m => m.participants.some(p => p.accountId === accountId && p.outcome === 'forfeit')).length});
-    const opponents: Record<string, ReturnType<typeof tally>> = {};
+    const opponents: Record<string, ReturnType<typeof tally> & {nickname:string;avatarId:string|null}> = {};
     for (const match of matches) for (const opponent of match.participants) {
       if (!opponent.accountId || opponent.accountId === accountId) continue;
-      opponents[opponent.accountId] = tally(matches.filter(m => m.participants.some(p => p.accountId === opponent.accountId)));
+      const current = this.data.accounts.find(a => a.id === opponent.accountId);
+      opponents[opponent.accountId] = {
+        ...tally(matches.filter(m => m.participants.some(p => p.accountId === opponent.accountId))),
+        nickname: current?.nickname ?? opponent.nickname,
+        avatarId: current?.avatarId ?? opponent.avatarId,
+      };
     }
     return {overall: tally(matches), modes: {fourball: tally(matches.filter(m => m.mode === 'fourball')), threecushion: tally(matches.filter(m => m.mode === 'threecushion'))}, recent: matches.slice(-20).reverse(), opponents};
   }
