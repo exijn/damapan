@@ -21,7 +21,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
   const [roomIdInput, setRoomIdInput] = useState(initialRoomId);
   const [copied, setCopied] = useState(false);
   const [backPenalty, setBackPenalty] = useState(false);
-  const [turnSeconds, setTurnSeconds] = useState(40);
+  const [turnSeconds, setTurnSeconds] = useState(60);
 
   // not yet in a room: show create/join form
   if (!snapshot) {

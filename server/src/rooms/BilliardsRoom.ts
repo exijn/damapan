@@ -10,6 +10,7 @@ import { buildSnapshot, type LobbyPlayer } from './snapshot';
 const TICK_MS = 1000 / 30;
 const PHYSICS_SUBSTEP = 1 / 240;
 const MAX_SUBSTEPS_PER_TICK = 16;
+const EMOTE_COOLDOWN_MS = 2000;
 export const TURN_SECOND_OPTIONS = [30, 40, 60, 90, 120, 180] as const;
 
 interface Conn {
@@ -23,7 +24,7 @@ export class BilliardsRoom {
   private capacity = 2;
   private mode: GameMode = 'fourball';
   private backPenalty = false;
-  private turnSeconds = 40;
+  private turnSeconds = 60;
   private deadlineAt: number | null = null;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private hostSessionId: string | null = null;
@@ -226,9 +227,9 @@ export class BilliardsRoom {
       }
       case 'emote': {
         if (!this.lobbyPlayers.some(p => p.sessionId === sessionId && p.connected)) return;
-        if (!['good-shot','fluke','no-way','eventually','hard-game','respect','first-time'].includes(msg.emoteId)) return;
+        if (!['good-shot','fluke','no-way','eventually','hard-game','respect','first-time','too-slow','cue-waiting','ball-waiting','about-to-shoot'].includes(msg.emoteId)) return;
         const now = Date.now();
-        if (now - (this.emoteTimes.get(sessionId) ?? 0) < 4000) return;
+        if (now - (this.emoteTimes.get(sessionId) ?? 0) < EMOTE_COOLDOWN_MS) return;
         this.emoteTimes.set(sessionId, now);
         const raw = JSON.stringify({type:'emote', sessionId, emoteId:msg.emoteId, serial:++this.emoteSerial});
         for (const c of this.conns) if (c.ws.readyState === c.ws.OPEN) c.ws.send(raw);
