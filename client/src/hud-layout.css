@@ -146,6 +146,31 @@
   background: #f8f6e9f2;
   box-shadow: 0 2px 7px #12271c35;
 }
+.game-actions .sound-control {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: #f8f6e9f2;
+  box-shadow: 0 2px 7px #12271c35;
+}
+.game-actions .sound-mute {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.game-actions .sound-mute.muted { opacity: .55; }
+.game-actions .sound-volume { width: 64px; accent-color: #c49436; cursor: pointer; }
+.game-actions .sound-volume:disabled { opacity: .4; cursor: default; }
 .game-actions .emote-picker { position: relative; gap: 3px; }
 .game-actions .emote-trigger { width: 34px; height: 34px; border-radius: 5px; }
 .game-actions .emote-mute { min-height: 34px; border-radius: 5px; background: #f8f6e9f2; }
@@ -223,6 +248,8 @@
   .game-actions { top: 8px; right: 8px; gap: 4px; }
   .game-actions .help-trigger, .game-actions .back-btn { padding: 5px 7px; }
   .game-actions .emote-mute { font-size: 10px; padding: 3px 5px; }
+  .game-actions .sound-control { padding: 0 5px; gap: 3px; min-height: 30px; }
+  .game-actions .sound-volume { width: 42px; }
   .game-root .hud-dock { margin-bottom: 8px; max-width: calc(100vw - 16px); }
   .game-root .contact-panel {
     bottom: 100px;

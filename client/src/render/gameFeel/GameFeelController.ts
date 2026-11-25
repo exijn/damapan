@@ -69,6 +69,8 @@ export class GameFeelController {
     this.ballRadius = ballRadius;
     this.settings = settings;
     this.profile = PROFILES[settings.intensity];
+    this.audio.setMuted(settings.intensity === 'off' || settings.muted);
+    this.audio.setVolume(settings.volume);
     this.rebuild();
   }
 
@@ -82,7 +84,8 @@ export class GameFeelController {
   updateSettings(settings: GameFeelSettings): void {
     const intensityChanged = settings.intensity !== this.settings.intensity;
     this.settings = settings;
-    this.audio.setMuted(settings.intensity === 'off');
+    this.audio.setMuted(settings.intensity === 'off' || settings.muted);
+    this.audio.setVolume(settings.volume);
     if (intensityChanged) { this.profile = PROFILES[settings.intensity]; this.rebuild(); }
   }
 

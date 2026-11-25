@@ -3,11 +3,14 @@
 export class GameFeelAudio {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private volume = 0.6;
 
   setMuted(muted: boolean): void { this.muted = muted; }
+  /** Master volume, 0..1. Applied as a multiplier on every sound's peak gain. */
+  setVolume(volume: number): void { this.volume = Math.max(0, Math.min(1, volume)); }
 
   private ensureContext(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.muted || this.volume <= 0) return null;
     if (!this.ctx) {
       try { this.ctx = new AudioContext(); } catch { return null; }
     }
@@ -24,8 +27,9 @@ export class GameFeelAudio {
     osc.frequency.value = freq;
     osc.detune.value = detune;
     const t0 = ctx.currentTime + startOffset;
+    const peak = peakGain * this.volume;
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0005, peakGain), t0 + Math.min(0.012, duration * 0.25));
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0005, peak), t0 + Math.min(0.012, duration * 0.25));
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     osc.connect(gain).connect(ctx.destination);
     osc.start(t0);
@@ -47,7 +51,8 @@ export class GameFeelAudio {
     filter.type = 'lowpass';
     filter.frequency.value = filterFreq;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(Math.max(0.0005, peakGain), t0);
+    const peak = peakGain * this.volume;
+    gain.gain.setValueAtTime(Math.max(0.0005, peak), t0);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     source.connect(filter).connect(gain).connect(ctx.destination);
     source.start(t0);
@@ -80,6 +85,20 @@ export class GameFeelAudio {
   miss(): void {
     this.tone(260, 0, 0.14, 0.035, 'sine');
     this.tone(180, 0.07, 0.18, 0.03, 'sine');
+  }
+
+  /** Sharp knock for the cue striking the cue ball, scaled by shot power (0..1). */
+  cueStrike(power: number): void {
+    const strength = Math.max(0, Math.min(1, power));
+    this.tone(820 - strength * 120, 0, 0.045 + strength * 0.015, 0.05 + strength * 0.12, 'square', (Math.random() - 0.5) * 15);
+    this.noiseBurst(0, 0.03, 0.02 + strength * 0.05, 2200);
+  }
+
+  /** Low descending "uh-oh" pair for the cloth-tear event. */
+  clothTear(): void {
+    this.noiseBurst(0, 0.1, 0.05, 900);
+    this.tone(196, 0, 0.22, 0.05, 'sawtooth');
+    this.tone(120, 0.16, 0.28, 0.045, 'sawtooth');
   }
 
   dispose(): void {
