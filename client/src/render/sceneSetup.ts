@@ -27,11 +27,11 @@ export const RAIL_SETBACK = .015;
 const cueClearanceCache = new WeakMap<TransformNode, { key: string; tilt: number }>();
 
 function railWidthFor(spec: TableSpec): number {
-  return spec.width === TABLE_SPECS.fourball.width ? FOUR_BALL_RAIL_THICKNESS : THREE_CUSHION_RAIL_THICKNESS;
+  return spec.id === 'fourball' ? FOUR_BALL_RAIL_THICKNESS : THREE_CUSHION_RAIL_THICKNESS;
 }
 
 function noseHeight(spec: TableSpec): number {
-  return spec.width === TABLE_SPECS.fourball.width ? .040 : .037;
+  return spec.cushionNoseHeight;
 }
 
 function cushionHeight(distanceOutsidePlay: number, spec: TableSpec): number {
@@ -104,7 +104,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   floor.material = floorMat;
 
   // --- table ---
-  const isMedium = spec.width === TABLE_SPECS.fourball.width;
+  const isMedium = spec.id === 'fourball';
   const cloth = new StandardMaterial('cloth', scene);
   cloth.diffuseColor = new Color3(.045, .19, .47);
   cloth.specularColor = new Color3(.018, .025, .035);
@@ -320,7 +320,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   const tearMesh = createClothTearVisual(scene);
 
   // --- cameras ---
-  const topCamera = new ArcRotateCamera('top', TOP_CAMERA_ALPHA, TOP_CAMERA_BETA, spec.width === TABLE_SPECS.fourball.width ? 2.40 : TOP_CAMERA_RADIUS, Vector3.Zero(), scene);
+  const topCamera = new ArcRotateCamera('top', TOP_CAMERA_ALPHA, TOP_CAMERA_BETA, spec.id === 'fourball' ? 2.40 : TOP_CAMERA_RADIUS, Vector3.Zero(), scene);
   // The cloth-tear close-up brings the camera within Babylon's default 1 m
   // near plane. Keep the cloth visible instead of clipping through the table.
   topCamera.minZ = 0.01;
@@ -360,7 +360,7 @@ export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: H
   const aspect = Math.max(.35, canvas.clientWidth / Math.max(1, canvas.clientHeight));
   const portrait = aspect < .9;
   camera.alpha = portrait ? 0 : TOP_CAMERA_ALPHA;
-  const base = spec.width === TABLE_SPECS.fourball.width ? 2.40 : TOP_CAMERA_RADIUS;
+  const base = spec.id === 'fourball' ? 2.40 : TOP_CAMERA_RADIUS;
   const horizontalSize = portrait ? spec.height : spec.width;
   const verticalSize = portrait ? spec.width : spec.height;
   const horizontalRadius = (horizontalSize + .28) / (2 * Math.tan(camera.fov/2) * aspect);

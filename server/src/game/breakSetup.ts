@@ -1,4 +1,4 @@
-import { MAX_HEADLESS_STEPS, MAX_SHOT_SPEED, PHYSICS_DT } from './constants';
+import { MAX_BALL_SPEED, MAX_HEADLESS_STEPS, PHYSICS_DT } from './constants';
 import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
 import { ballBounds, type TableSpec } from './tableSpec';
 import { v2, type Vec2 } from './vec2';
@@ -15,10 +15,10 @@ export function createFourBallBreak(spec: TableSpec): Ball[] {
   const corner = v2(bounds.minX + 0.16, bounds.minY + 0.14);
   const opposite = v2(bounds.maxX - 0.16, bounds.maxY - 0.14);
   const balls = [
-    createBall('white', corner, spec.ballRadius),
-    createBall('red1', v2(corner.x + 0.10, corner.y + 0.04), spec.ballRadius),
-    createBall('yellow', opposite, spec.ballRadius),
-    createBall('red2', v2(opposite.x - 0.10, opposite.y - 0.04), spec.ballRadius),
+    createBall('white', corner, spec.ballRadius, spec.ballMass),
+    createBall('red1', v2(corner.x + 0.10, corner.y + 0.04), spec.ballRadius, spec.ballMass),
+    createBall('yellow', opposite, spec.ballRadius, spec.ballMass),
+    createBall('red2', v2(opposite.x - 0.10, opposite.y - 0.04), spec.ballRadius, spec.ballMass),
   ];
   // Cosmetic only (never scored/fouled). All four still converge on the same
   // jittered target at roughly the same moment, so the scramble reliably
@@ -31,7 +31,7 @@ export function createFourBallBreak(spec: TableSpec): Ball[] {
   for (const ball of balls) {
     const direction = normalizeTo(target, ball.pos);
     const distance = Math.hypot(target.x - ball.pos.x, target.y - ball.pos.y);
-    const speed = Math.min(MAX_SHOT_SPEED, (distance / arrival) * (1 + (Math.random() - 0.5) * 0.04));
+    const speed = Math.min(MAX_BALL_SPEED, (distance / arrival) * (1 + (Math.random() - 0.5) * 0.04));
     ball.vel = { x: direction.x * speed, y: direction.y * speed };
     const spin = speed / ball.radius;
     ball.angular = {
@@ -49,8 +49,8 @@ export function generateBreakPositions(spec: TableSpec): [Vec2, Vec2] {
   const bounds = ballBounds(spec);
   const cornerA = v2(bounds.minX + spec.width * 0.12, bounds.minY + spec.height * 0.12);
   const cornerB = v2(bounds.maxX - spec.width * 0.12, bounds.maxY - spec.height * 0.12);
-  const a = createBall('breakA', cornerA, spec.ballRadius);
-  const b = createBall('breakB', cornerB, spec.ballRadius);
+  const a = createBall('breakA', cornerA, spec.ballRadius, spec.ballMass);
+  const b = createBall('breakB', cornerB, spec.ballRadius, spec.ballMass);
   const target = v2((Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.1);
   for (const ball of [a, b]) {
     const dir = normalizeTo(target, ball.pos);

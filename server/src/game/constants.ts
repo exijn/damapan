@@ -1,7 +1,8 @@
-export const MAX_SHOT_SPEED = 5.2; // m/s at 100% power
 export const STOP_SPEED_EPS = 0.002; // below this, ball is considered stopped
 
 export const BALL_RESTITUTION = 0.98; // ball-ball collision elasticity
+export const BALL_BALL_FRICTION_MU = 0.09; // ball-ball contact (throw) friction
+export const BALL_TABLE_RESTITUTION = 0.5; // small bounce when a hopping ball lands back on the cloth
 
 // Cloth and rail coefficients below are not tuned by feel — they are the
 // published real-world values a reference carom simulator uses (ball-cloth
@@ -17,16 +18,21 @@ export const SPINNING_FRICTION_MU = 0.0127; // mu, decay rate of spin about the 
 export const SLIP_SPEED_THRESHOLD = 0.002; // m/s, contact-point slip below this = rolling, not sliding
 export const ANGULAR_STOP_SPEED = 0.02; // rad/s, vertical spin below this is treated as zero
 
-// Han (2005): rail restitution e(Vn) and incidence-angle-dependent friction
-// mu(theta), both fit to normal-speed/incidence-angle rather than constants.
-// The literature's own low-speed floor (0.6) is exactly where a shot is
-// ending anyway — a ball gently tapping a rail with little speed left — and
-// it reads as the cushion "killing" the ball rather than a soft touch. Raised
-// by feel so a late, gentle rail contact doesn't look like an abrupt stop.
-export const CUSHION_RESTITUTION_FLOOR = 0.78;
+// Han (2005): rail restitution falls off with impact speed rather than being
+// a fixed constant. The literature's own low-speed floor (0.6) is exactly
+// where a shot is ending anyway — a ball gently tapping a rail with little
+// speed left — and it reads as the cushion "killing" the ball rather than a
+// soft touch, so the low end is raised by feel. The high end is calibrated
+// (not just tuned by feel) against K2Bil: a full-power shot needs to carry
+// 3-4 table perimeters before dying, which a harder restitution drop-off at
+// speed cannot reach regardless of how hard the cue hits.
+export const CUSHION_RESTITUTION_CEILING = 0.95; // near-level, gentle contact
+export const CUSHION_RESTITUTION_FLOOR = 0.84; // fast, square contact
+const CUSHION_RESTITUTION_SPEED_SCALE = 9; // m/s to fall most of the way from ceiling to floor
 export function cushionRestitution(normalSpeed: number): number {
-  const e = 0.39 + 0.257 * normalSpeed - 0.044 * normalSpeed * normalSpeed;
-  return Math.max(CUSHION_RESTITUTION_FLOOR, Math.min(0.95, e));
+  const t = Math.max(0, normalSpeed) / CUSHION_RESTITUTION_SPEED_SCALE;
+  const e = CUSHION_RESTITUTION_CEILING - (CUSHION_RESTITUTION_CEILING - CUSHION_RESTITUTION_FLOOR) * Math.min(1, t);
+  return e;
 }
 export function cushionFriction(incidenceAngleRad: number): number {
   const mu = 0.471 - 0.241 * incidenceAngleRad;
@@ -53,3 +59,47 @@ export const MAX_HEADLESS_STEPS = 6000; // safety cap for fast-forward simulatio
 export const MAX_SHOT_SIM_SECONDS = 12;
 
 export type BallColor = 'white' | 'yellow' | 'red1' | 'red2';
+
+// Cosmetic safety cap for non-cue-strike ball speeds (the four-ball opening
+// scramble). A center-ball cue strike at full power tops out a little above
+// this (~10 m/s), so it's generous rather than load-bearing.
+export const MAX_BALL_SPEED = 10.5;
+
+// --- Cue / tip (rigid-body impact model; Leckie & Greenleaf) ---
+export const CUE_MASS = 0.54; // kg
+export const TIP_RESTITUTION = 0.75;
+export const TIP_DIAMETER = 0.0115; // m
+export const TIP_FRICTION = 0.6;
+/** Tip offset from ball center is clamped to this fraction of the ball radius. */
+export const TIP_OFFSET_CLAMP_FRACTION = 0.7;
+// Squirt (cue-ball deflection off the aim line) from the cue's end mass.
+export const CUE_END_MASS = 0.012; // kg
+export const CUE_END_INERTIA_COEFF = 1 / 3;
+
+// --- Power -> cue-tip speed curve ---
+// Power keeps its existing 0..1 UI meaning, but is now mapped non-linearly so
+// low power is easy to feather and full power drives a multi-lap shot like
+// K2Bil instead of the old flat power*5.2 m/s. Calibrated against K2Bil free
+// play (see server/check-k2bil-calibration.cjs) rather than tuned by feel
+// alone: full power should carry a stop-shot cue ball roughly 3-4 table
+// perimeters before it dies.
+const POWER_CURVE: [number, number][] = [
+  [0, 0.15],
+  [0.06, 1],
+  [0.20, 2],
+  [0.50, 4],
+  [0.75, 7],
+  [1, 11],
+];
+export function mapPowerToCueSpeed(power: number): number {
+  const p = Math.max(0, Math.min(1, power));
+  for (let i = 1; i < POWER_CURVE.length; i++) {
+    const [p0, v0] = POWER_CURVE[i - 1];
+    const [p1, v1] = POWER_CURVE[i];
+    if (p <= p1) {
+      const t = (p - p0) / (p1 - p0 || 1);
+      return v0 + (v1 - v0) * t;
+    }
+  }
+  return POWER_CURVE[POWER_CURVE.length - 1][1];
+}

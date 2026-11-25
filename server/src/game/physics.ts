@@ -1,7 +1,9 @@
 import {
   AIRBORNE_CLEARANCE,
   ANGULAR_STOP_SPEED,
+  BALL_BALL_FRICTION_MU,
   BALL_RESTITUTION,
+  BALL_TABLE_RESTITUTION,
   cushionFriction,
   cushionRestitution,
   GRAVITY,
@@ -27,10 +29,12 @@ export interface Ball {
   vel: Vec2;
   spin: Spin;
   radius: number;
+  mass: number;
   orientation: [number, number, number, number];
   angular: { x: number; y: number; z: number };
   state: 'stationary' | 'sliding' | 'rolling';
-  /** Height above the cloth. Zero except briefly after a masse/dig shot's hop. */
+  /** Height above the cloth. Zero except briefly after a hop (masse dig, a
+   * cushion hit at the nose, or a ball-ball collision with vertical spin). */
   height: number;
   heightVel: number;
 }
@@ -39,8 +43,8 @@ export type PhysicsEvent =
   | { type: 'ball-ball'; a: string; b: string; t: number }
   | { type: 'cushion'; ball: string; rail: 'left' | 'right' | 'top' | 'bottom'; t: number };
 
-export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecushion.ballRadius): Ball {
-  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary', height: 0, heightVel: 0 };
+export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecushion.ballRadius, mass = TABLE_SPECS.threecushion.ballMass): Ball {
+  return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius, mass, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary', height: 0, heightVel: 0 };
 }
 
 export function isMoving(balls: Ball[]): boolean {
@@ -59,7 +63,22 @@ function integrateOrientation(ball: Ball, dt: number): void {
   ball.orientation=q.map(v=>v/norm) as typeof q;
 }
 
-function cushionContact(ball: Ball, axis: 'x' | 'y', sign: -1 | 1): void {
+/** Advances height/heightVel under gravity for dt, bouncing gently off the
+ * cloth instead of just clamping to zero, so a hop (masse dig, cushion-nose
+ * kick, spin-driven ball-ball lift) looks like a physical bounce rather than
+ * a teleport back onto the table. */
+function integrateHeight(ball: Ball, dt: number): void {
+  if (ball.height <= 0 && ball.heightVel <= 0) { ball.height = 0; ball.heightVel = 0; return; }
+  ball.heightVel -= GRAVITY * dt;
+  ball.height += ball.heightVel * dt;
+  if (ball.height <= 0) {
+    ball.height = 0;
+    ball.heightVel = ball.heightVel < -0.03 ? -ball.heightVel * BALL_TABLE_RESTITUTION : 0;
+  }
+}
+
+function cushionContact(ball: Ball, axis: 'x' | 'y', sign: -1 | 1, spec: TableSpec): void {
+  const r = ball.radius;
   const tangent = axis === 'x' ? 'y' : 'x';
   const normalSpeed = Math.abs(ball.vel[axis]);
   const tangentialSpeed = Math.abs(ball.vel[tangent]);
@@ -69,28 +88,141 @@ function cushionContact(ball: Ball, axis: 'x' | 'y', sign: -1 | 1): void {
   const e = cushionRestitution(normalSpeed);
   const mu = cushionFriction(Math.atan2(tangentialSpeed, Math.max(1e-9, normalSpeed)));
   ball.vel[axis] = -ball.vel[axis] * e;
-  // Friction at the cushion nose opposes contact slip. A grazing touch cannot
-  // transfer more tangential momentum than its normal impulse allows.
-  const slip = ball.vel[tangent] + (axis === 'x' ? -sign : sign) * ball.angular.y * ball.radius;
-  const cap = mu * (1 + e) * normalSpeed;
-  const impulse = Math.max(-cap, Math.min(cap, -slip / 3.5));
-  ball.vel[tangent] += impulse;
-  ball.angular.y += (axis === 'x' ? -sign : sign) * 2.5 * impulse / ball.radius;
+
+  // 3D nose contact: the cushion's nose sits above the ball's equator by
+  // (noseHeight - radius), so the contact point isn't level with the center.
+  // Side spin (angular.y) and the rolling spin perpendicular to the rail both
+  // drag across that elevated point, which changes the rebound angle and can
+  // kick the ball up off the cloth very slightly, like a real nose strike.
+  const h = Math.max(-r, Math.min(r, spec.cushionNoseHeight - r));
+  const s = Math.sqrt(Math.max(0, r * r - h * h));
+  const offAxis = sign * s; // contact offset from centre, along the rail-normal axis
+  const offHeight = h; // contact offset from centre, vertical
+  const angAxis = ball.angular[axis];
+  const angTangent = ball.angular[tangent];
+  const angVertical = ball.angular.y;
+
+  // w x r, with r=(offAxis, offHeight, 0) and w=(angAxis, angVertical, angTangent)
+  // in the local (axis, height, tangent) basis.
+  const crossHeight = angTangent * offAxis;
+  const crossTangent = angAxis * offHeight - angVertical * offAxis;
+  const vContactTangent = ball.vel[tangent] + crossTangent;
+  const vContactHeight = ball.heightVel + crossHeight;
+
+  const slipMag = Math.hypot(vContactTangent, vContactHeight);
+  if (slipMag > 1e-9) {
+    const cap = mu * (1 + e) * normalSpeed;
+    const fullStopFactor = 3.5; // same effective-inertia approximation as a single ball against an immovable wall
+    const impulseMag = Math.min(cap, slipMag / fullStopFactor);
+    const dTangent = -vContactTangent / slipMag * impulseMag;
+    const dHeight = -vContactHeight / slipMag * impulseMag;
+    ball.vel[tangent] += dTangent;
+    ball.heightVel += dHeight;
+    // angular change from this tangent-plane impulse: dw = r x dv / (0.4 r^2),
+    // with r=(offAxis,offHeight,0), dv=(0,dHeight,dTangent).
+    const invI = 1 / (0.4 * r * r);
+    ball.angular[axis] += offHeight * dTangent * invI;
+    ball.angular.y += -offAxis * dTangent * invI;
+    ball.angular[tangent] += offAxis * dHeight * invI;
+  }
   ball.state = 'sliding';
+}
+
+/** Solve for the earliest time t in [0, dt] at which two moving circles
+ * (straight-line motion over the short sub-interval) first touch. */
+function timeOfImpact(a: Ball, b: Ball, dt: number): number | null {
+  const dpx = b.pos.x - a.pos.x, dpy = b.pos.y - a.pos.y;
+  const dvx = b.vel.x - a.vel.x, dvy = b.vel.y - a.vel.y;
+  const rSum = a.radius + b.radius;
+  const distNow = Math.hypot(dpx, dpy);
+  if (distNow <= rSum) return 0; // already touching/overlapping
+  const A = dvx * dvx + dvy * dvy;
+  const B = 2 * (dpx * dvx + dpy * dvy);
+  const C = dpx * dpx + dpy * dpy - rSum * rSum;
+  if (A < 1e-12) return null; // not moving relative to each other
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return null;
+  const sq = Math.sqrt(disc);
+  const t1 = (-B - sq) / (2 * A);
+  if (t1 >= 0 && t1 <= dt) return t1;
+  return null;
+}
+
+/** Normal + friction (English "throw") impulse for a ball-ball contact,
+ * including angular impulses on both balls. Friction is clamped so it can
+ * never reverse the tangential slip direction. */
+function resolveBallBallImpact(a: Ball, b: Ball, events: PhysicsEvent[], elapsed: number): void {
+  const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
+  const dist = Math.hypot(dx, dy) || 1e-6;
+  const nx = dx / dist, ny = dy / dist;
+  const tx = -ny, ty = nx;
+
+  const relVelX = a.vel.x - b.vel.x, relVelY = a.vel.y - b.vel.y;
+  const sep = relVelX * nx + relVelY * ny; // positive = approaching
+  if (sep <= 0) return;
+
+  const invMa = 1 / a.mass, invMb = 1 / b.mass;
+  const jn = sep * (1 + BALL_RESTITUTION) / (invMa + invMb);
+  a.vel.x -= jn * nx * invMa; a.vel.y -= jn * ny * invMa;
+  b.vel.x += jn * nx * invMb; b.vel.y += jn * ny * invMb;
+
+  // Tangential slip at the contact point includes each ball's vertical-axis
+  // (English) spin dragging across the point of contact -- this is what
+  // "throws" the object ball off the pure geometric line.
+  const contactVelATan = (a.vel.x * tx + a.vel.y * ty) + a.angular.y * a.radius;
+  const contactVelBTan = (b.vel.x * tx + b.vel.y * ty) - b.angular.y * b.radius;
+  const slip = contactVelATan - contactVelBTan;
+  if (Math.abs(slip) > 1e-9) {
+    const cap = BALL_BALL_FRICTION_MU * Math.abs(jn);
+    const desired = -slip / (3.5 * (invMa + invMb)); // same effective-inertia approximation as the cushion model
+    const jt = Math.max(-cap, Math.min(cap, desired));
+    a.vel.x += jt * tx * invMa; a.vel.y += jt * ty * invMa;
+    b.vel.x -= jt * tx * invMb; b.vel.y -= jt * ty * invMb;
+    a.angular.y += jt * a.radius / (0.4 * a.mass * a.radius * a.radius);
+    b.angular.y += jt * b.radius / (0.4 * b.mass * b.radius * b.radius);
+  }
+
+  a.state = 'sliding'; b.state = 'sliding';
+  events.push({ type: 'ball-ball', a: a.id, b: b.id, t: elapsed });
 }
 
 /** Advance the whole table by one fixed timestep. Appends any collision events to `events`. */
 export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: PhysicsEvent[], spec: TableSpec = TABLE_SPECS.threecushion): void {
+  // --- ball-ball time-of-impact sub-stepping ---
+  // Within this (tiny, 1/240s) step, find the earliest pair contact, advance
+  // every ball in a straight line to that instant, resolve the impulse, and
+  // repeat on the remaining time. Cloth/cushion friction's effect over such a
+  // short sub-interval is negligible, so straight-line motion is a safe
+  // approximation here; the full friction model still runs on whatever time
+  // is left after the last collision.
+  let remaining = dt;
+  for (let guard = 0; guard < 8; guard++) {
+    let bestT: number | null = null, bestA = -1, bestB = -1;
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        if (balls[i].height > AIRBORNE_CLEARANCE || balls[j].height > AIRBORNE_CLEARANCE) continue;
+        const t = timeOfImpact(balls[i], balls[j], remaining);
+        if (t !== null && (bestT === null || t < bestT)) { bestT = t; bestA = i; bestB = j; }
+      }
+    }
+    if (bestT === null) break;
+    for (const ball of balls) {
+      ball.pos = add(ball.pos, scale(ball.vel, bestT));
+      integrateHeight(ball, bestT);
+      integrateOrientation(ball, bestT);
+    }
+    resolveBallBallImpact(balls[bestA], balls[bestB], events, elapsed + (dt - remaining) + bestT);
+    remaining -= bestT;
+  }
+
   for (const ball of balls) {
     const r = ball.radius;
     if (ball.height > 0 || ball.heightVel !== 0) {
       // Airborne: no cloth contact, so no rolling friction or spin-driven curve —
       // just free-fall in height and a straight line in the table plane.
-      ball.heightVel -= GRAVITY * dt;
-      ball.height += ball.heightVel * dt;
-      if (ball.height <= 0) { ball.height = 0; ball.heightVel = 0; }
-      integrateOrientation(ball, dt);
-      ball.pos = add(ball.pos, scale(ball.vel, dt));
+      integrateHeight(ball, remaining);
+      integrateOrientation(ball, remaining);
+      ball.pos = add(ball.pos, scale(ball.vel, remaining));
       continue;
     }
     // Contact point velocity = center velocity + angular x r_contact, with
@@ -109,16 +241,16 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
       // never overshoot past zero slip and back out the other side — slip
       // relaxes at 3.5x the applied deceleration (1x direct + 2.5x from the
       // matching change in spin), so that's the most a step can safely undo.
-      const decel = Math.min(slidingFriction(slipSpeed) * GRAVITY, slipSpeed / (3.5 * dt));
+      const decel = Math.min(slidingFriction(slipSpeed) * GRAVITY, slipSpeed / (3.5 * remaining));
       const fx = -slip.x / slipSpeed * decel;
       const fy = -slip.y / slipSpeed * decel;
-      ball.vel.x += fx*dt; ball.vel.y += fy*dt;
-      ball.angular.x -= 2.5*fy/r*dt;
-      ball.angular.z += 2.5*fx/r*dt;
+      ball.vel.x += fx*remaining; ball.vel.y += fy*remaining;
+      ball.angular.x -= 2.5*fy/r*remaining;
+      ball.angular.z += 2.5*fx/r*remaining;
     } else if (speed > STOP_SPEED_EPS) {
       ball.state = 'rolling';
       const decel = ROLLING_FRICTION_MU * GRAVITY;
-      const next = Math.max(0, speed - decel*dt);
+      const next = Math.max(0, speed - decel*remaining);
       ball.vel = scale(ball.vel, next / speed);
       ball.angular.x = ball.vel.y/r;
       ball.angular.z = -ball.vel.x/r;
@@ -129,68 +261,54 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
     }
     // Spinning friction (Coulomb torque about the vertical axis) decays side
     // spin at a constant rate rather than an arbitrary exponential.
-    const spinDecel = (5 * SPINNING_FRICTION_MU * GRAVITY) / (2 * r) * dt;
+    const spinDecel = (5 * SPINNING_FRICTION_MU * GRAVITY) / (2 * r) * remaining;
     if (ball.angular.y > 0) ball.angular.y = Math.max(0, ball.angular.y - spinDecel);
     else if (ball.angular.y < 0) ball.angular.y = Math.min(0, ball.angular.y + spinDecel);
     if (Math.abs(ball.angular.y) < ANGULAR_STOP_SPEED) ball.angular.y = 0;
-    integrateOrientation(ball, dt);
-    ball.pos = add(ball.pos, scale(ball.vel, dt));
+    integrateOrientation(ball, remaining);
+    ball.pos = add(ball.pos, scale(ball.vel, remaining));
   }
 
   // cushions
-  // Side spin's tangential velocity at the rail contact is opposed by
-  // friction; the sideways impulse therefore has the opposite sign.
   for (const ball of balls) {
     if (ball.height > AIRBORNE_CLEARANCE) continue; // jumped clear of the rails
     const bounds = ballBounds(spec, ball.radius);
     if (ball.pos.x < bounds.minX) {
       ball.pos.x = bounds.minX;
-      cushionContact(ball, 'x', -1);
+      cushionContact(ball, 'x', -1, spec);
       events.push({ type: 'cushion', ball: ball.id, rail: 'left', t: elapsed });
     } else if (ball.pos.x > bounds.maxX) {
       ball.pos.x = bounds.maxX;
-      cushionContact(ball, 'x', 1);
+      cushionContact(ball, 'x', 1, spec);
       events.push({ type: 'cushion', ball: ball.id, rail: 'right', t: elapsed });
     }
     if (ball.pos.y < bounds.minY) {
       ball.pos.y = bounds.minY;
-      cushionContact(ball, 'y', -1);
+      cushionContact(ball, 'y', -1, spec);
       events.push({ type: 'cushion', ball: ball.id, rail: 'top', t: elapsed });
     } else if (ball.pos.y > bounds.maxY) {
       ball.pos.y = bounds.maxY;
-      cushionContact(ball, 'y', 1);
+      cushionContact(ball, 'y', 1, spec);
       events.push({ type: 'cushion', ball: ball.id, rail: 'bottom', t: elapsed });
     }
   }
 
-  // ball-ball collisions (simple pairwise, equal mass elastic collision)
+  // Fallback: positional overlap push for any pair the TOI pass couldn't
+  // resolve cleanly (numerical slop, simultaneous multi-way contacts). Should
+  // rarely trigger.
   for (let i = 0; i < balls.length; i++) {
     for (let j = i + 1; j < balls.length; j++) {
-      const a = balls[i];
-      const b = balls[j];
-      if (a.height > AIRBORNE_CLEARANCE || b.height > AIRBORNE_CLEARANCE) continue; // one of them jumped clear
+      const a = balls[i], b = balls[j];
+      if (a.height > AIRBORNE_CLEARANCE || b.height > AIRBORNE_CLEARANCE) continue;
       const delta = sub(b.pos, a.pos);
       const dist = length(delta);
       const minDist = a.radius + b.radius;
       if (dist < minDist && dist > 1e-6) {
         const normal = scale(delta, 1 / dist);
-        // separate overlap
         const overlap = minDist - dist;
         a.pos = sub(a.pos, scale(normal, overlap / 2));
         b.pos = add(b.pos, scale(normal, overlap / 2));
-
-        const relVel = sub(a.vel, b.vel);
-        const sep = relVel.x * normal.x + relVel.y * normal.y;
-        if (sep > 0) {
-          const impulse = sep * (1 + BALL_RESTITUTION) / 2;
-          a.vel = sub(a.vel, scale(normal, impulse));
-          b.vel = add(b.vel, scale(normal, impulse));
-
-          // Normal impulse conserves the pair momentum; contact friction follows in sliding.
-          a.state = 'sliding'; b.state = 'sliding';
-
-          events.push({ type: 'ball-ball', a: a.id, b: b.id, t: elapsed });
-        }
+        resolveBallBallImpact(a, b, events, elapsed);
       }
     }
   }
@@ -216,6 +334,7 @@ export function cloneBalls(balls: Ball[]): Ball[] {
     vel: { ...b.vel },
     spin: { ...b.spin },
     radius: b.radius,
+    mass: b.mass,
     orientation: [...b.orientation],
     angular: {...b.angular},
     state: b.state,
