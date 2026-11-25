@@ -21,11 +21,21 @@ export interface RoomSnapshot {
   backPenalty: boolean;
   turnSeconds: number;
   deadlineAt: number | null;
+  /** Server timestamp (ms) the pre-break countdown ends, or null when no
+   * countdown is in progress. The break's physical motion is held (engine
+   * stays non-moving) until this passes, so every client can render the
+   * same server-owned countdown instead of each simulating its own. */
+  countdownEndAt: number | null;
   serverNow: number;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
   turnIndex: number;
   turnSessionId: string | null;
+  /** Cue ball color for the CURRENT turn -- 'white' | 'yellow', or null before
+   * an engine exists. It belongs to the turn, not to a player (see
+   * BilliardsEngine.activeCueColor); persisted on the engine so reconnects
+   * see the same color instead of re-deriving a stale per-player guess. */
+  activeCueColor: string | null;
   moving: boolean;
   winnerIndex: number | null;
   result: MatchResult | null;
@@ -72,6 +82,7 @@ export function buildSnapshot(
   backPenalty = false,
   turnSeconds = 40,
   deadlineAt: number | null = null,
+  countdownEndAt: number | null = null,
 ): RoomSnapshot {
   return {
     roomId,
@@ -81,11 +92,13 @@ export function buildSnapshot(
     backPenalty,
     turnSeconds,
     deadlineAt,
+    countdownEndAt,
     serverNow: Date.now(),
     hostSessionId,
     lobbyPlayers,
     turnIndex: engine ? engine.turnIndex : 0,
     turnSessionId: engine && sessionIds ? sessionIds[engine.turnIndex] : null,
+    activeCueColor: engine ? engine.activeCueColor : null,
     moving: engine ? engine.moving : false,
     winnerIndex: engine ? engine.winnerIndex : null,
     result: engine?.result ?? null,

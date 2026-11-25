@@ -11,6 +11,9 @@ const TICK_MS = 1000 / 30;
 const PHYSICS_SUBSTEP = 1 / 240;
 const MAX_SUBSTEPS_PER_TICK = 16;
 const EMOTE_COOLDOWN_MS = 2000;
+// Same 5 seconds as the solo break countdown (client/src/render/BabylonCanvas.tsx
+// BREAK_COUNTDOWN_SECONDS) so online matches match it exactly.
+const BREAK_COUNTDOWN_MS = 5000;
 export const TURN_SECOND_OPTIONS = [30, 40, 60, 90, 120, 180] as const;
 
 interface Conn {
@@ -27,6 +30,11 @@ export class BilliardsRoom {
   private turnSeconds = 60;
   private deadlineAt: number | null = null;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Server timestamp the pre-break countdown ends; null when none is in
+   * progress. The engine is held non-moving until it passes (see
+   * `beginBreak()`), so every client renders the same server-owned clock. */
+  private countdownEndAt: number | null = null;
+  private countdownTimer: ReturnType<typeof setTimeout> | null = null;
   private hostSessionId: string | null = null;
   private lobbyPlayers: LobbyPlayer[] = [];
   private sessionIds: string[] | null = null;
@@ -68,9 +76,32 @@ export class BilliardsRoom {
     this.deadlineAt = null;
   }
 
+  private clearCountdown(): void {
+    if (this.countdownTimer) clearTimeout(this.countdownTimer);
+    this.countdownTimer = null;
+    this.countdownEndAt = null;
+  }
+
+  /** Fisher-Yates using the room's injectable random source (not Math.random)
+   * so turn order stays deterministic/testable. Shuffled exactly once per
+   * match start; the result is captured into `sessionIds`/engine player order
+   * and never reshuffled, so reconnects see the same order for the rest of
+   * the match. */
+  private shuffledLobbyPlayers(): LobbyPlayer[] {
+    const arr = this.lobbyPlayers.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
   private startDeadline(): void {
     this.clearDeadline();
-    if (this.phase !== 'playing' || !this.engine?.canShoot()) return;
+    // Never let the real turn clock start while the pre-break countdown is
+    // still running -- the break itself is held (engine.moving forced false)
+    // during that window, which would otherwise satisfy canShoot().
+    if (this.phase !== 'playing' || this.countdownEndAt !== null || !this.engine?.canShoot()) return;
     this.deadlineAt = Date.now() + this.turnSeconds * 1000;
     this.turnTimer = setTimeout(() => this.expireTurn(), this.turnSeconds * 1000);
     this.turnTimer.unref();
@@ -149,7 +180,7 @@ export class BilliardsRoom {
         if (this.phase !== 'playing' || !this.engine) return;
         const activeConnected = this.sessionIds?.some((id, i) => !this.engine!.players[i].forfeited && this.lobbyPlayers.find(player => player.sessionId === id)?.connected);
         if (!activeConnected) {
-          this.stopSimLoop(); this.clearDeadline(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
+          this.stopSimLoop(); this.clearDeadline(); this.clearCountdown(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
           this.lobbyPlayers = []; this.hostSessionId = null; this.rematchReady.clear(); this.processedShots.clear();
           for (const pending of this.disconnectTimers.values()) clearTimeout(pending);
           this.disconnectTimers.clear();
@@ -244,7 +275,7 @@ export class BilliardsRoom {
       }
       case 'returnLobby': {
         if (this.phase !== 'finished' || sessionId !== this.hostSessionId) return;
-        this.stopSimLoop(); this.clearDeadline(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
+        this.stopSimLoop(); this.clearDeadline(); this.clearCountdown(); this.phase = 'lobby'; this.engine = null; this.sessionIds = null; this.matchId = null;
         this.rematchReady.clear(); this.processedShots.clear();
         this.lobbyPlayers = this.lobbyPlayers.filter(player => player.connected);
         this.lobbyPlayers.forEach(p => p.ready = false);
@@ -260,23 +291,53 @@ export class BilliardsRoom {
 
   private startMatch(): void {
     if (this.lobbyPlayers.length !== this.capacity) return;
-    this.sessionIds = this.lobbyPlayers.map(p => p.sessionId);
+    // Shuffled once here and never again -- sessionIds/engine player order
+    // (and therefore turn order) is captured for the rest of the match, so
+    // reconnects see the same order.
+    const order = this.shuffledLobbyPlayers();
+    this.sessionIds = order.map(p => p.sessionId);
     this.matchId = randomUUID();
     this.recordedMatchId = null;
     this.rematchReady.clear(); this.processedShots.clear();
-    const p0 = this.lobbyPlayers[0];
-    const p1 = this.lobbyPlayers[1];
+    const p0 = order[0];
+    const p1 = order[1];
     this.engine = new BilliardsEngine(
       this.mode,
       { name: p0.name, targetScore: p0.targetScoreDraft, finishCushionMin: p0.finishCushionMinDraft },
       { name: p1.name, targetScore: p1.targetScoreDraft, finishCushionMin: p1.finishCushionMinDraft },
-      this.lobbyPlayers.slice(2).map(p => ({ name: p.name, targetScore: p.targetScoreDraft, finishCushionMin: p.finishCushionMinDraft })),
+      order.slice(2).map(p => ({ name: p.name, targetScore: p.targetScoreDraft, finishCushionMin: p.finishCushionMinDraft })),
       this.backPenalty,
     );
     this.phase = 'playing';
     this.clearDeadline();
-    if (this.engine.moving) this.startSimLoop();
-    else this.startDeadline();
+    // Hold the break: the engine already positioned/launched the break balls
+    // in its constructor, but they must not actually move until the
+    // server-owned countdown below elapses, so every client can render the
+    // identical countdown instead of the break happening invisibly first.
+    this.engine.moving = false;
+    this.clearCountdown();
+    this.countdownEndAt = Date.now() + BREAK_COUNTDOWN_MS;
+    this.countdownTimer = setTimeout(() => this.beginBreak(), BREAK_COUNTDOWN_MS);
+    this.countdownTimer.unref();
+    this.broadcastSnapshot();
+  }
+
+  /** Releases the held break once the pre-match countdown elapses, then
+   * proceeds exactly like the old immediate-break flow: run the opening sim
+   * if there's break motion to run (four-ball), otherwise go straight to the
+   * first real turn's deadline (three-cushion has no opening motion to
+   * simulate). The first real turn timer must only start once the break has
+   * fully stopped -- unchanged from before, just delayed behind the countdown. */
+  private beginBreak(): void {
+    this.countdownTimer = null;
+    this.countdownEndAt = null;
+    if (this.phase !== 'playing' || !this.engine) return;
+    if (this.engine.isOpeningBreak) {
+      this.engine.moving = true;
+      this.startSimLoop();
+    } else {
+      this.startDeadline();
+    }
     this.broadcastSnapshot();
   }
 
@@ -347,7 +408,7 @@ export class BilliardsRoom {
   }
 
   private broadcastSnapshot(): void {
-    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady], this.matchId, this.backPenalty, this.turnSeconds, this.deadlineAt);
+    const snap = buildSnapshot(this.roomId, this.phase, this.mode, this.hostSessionId, this.lobbyPlayers, this.sessionIds, this.engine, this.capacity, [...this.rematchReady], this.matchId, this.backPenalty, this.turnSeconds, this.deadlineAt, this.countdownEndAt);
     const payload: ServerMessage = { type: 'snapshot', data: snap };
     const raw = JSON.stringify(payload);
     for (const c of this.conns) {
