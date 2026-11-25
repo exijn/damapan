@@ -25,6 +25,7 @@ import { ClothTearCutscene, CLOTH_TEAR_DURATION_MS, CLOTH_TEAR_SKIP_MS } from '.
 import type { ClothTear } from './render/clothTearVisual';
 import { practiceApi } from './net/practiceApi';
 import type { ShotInput } from './game/types';
+import { useGameFeelAudio } from './render/gameFeel/useGameFeelAudio';
 
 type TopMode = 'menu' | 'local' | 'online' | 'signup' | 'login' | 'profile';
 
@@ -58,28 +59,45 @@ export default function App() {
   const activeResult = topMode === 'local' ? (engine?.practiceResult ?? engine?.result) : room.snapshot?.result;
   const resultKey = activeResult ? JSON.stringify(activeResult) : '';
   const resultReason = activeResult?.reason;
+  const audio = useGameFeelAudio();
   const outcomeKind = hud?.lastOutcome?.kind;
   const outcomeMessage = hud?.lastOutcome?.message;
   const outcomeMoving = hud?.moving;
+  // Resolved-shot sound cue (score/foul/miss/cloth-tear fanfare), gated the
+  // same way the previous inline implementation was: only once the balls
+  // have actually stopped moving, so it doesn't fire mid-shot.
   useEffect(() => {
     if (!outcomeKind || outcomeMoving) return;
-    const context = new AudioContext();
-    const notes = outcomeKind === 'score' || outcomeKind === 'finish-win' ? [392, 523, 659] : outcomeKind === 'foul' ? [220, 185] : outcomeKind === 'cloth-tear' ? [196, 120] : [294];
-    notes.forEach((frequency, index) => {
-      const oscillator = context.createOscillator(), gain = context.createGain();
-      oscillator.type = 'sine'; oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(.0001, context.currentTime + index*.09);
-      gain.gain.exponentialRampToValueAtTime(.045, context.currentTime + index*.09 + .015);
-      gain.gain.exponentialRampToValueAtTime(.0001, context.currentTime + index*.09 + .14);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(context.currentTime + index*.09);
-      oscillator.stop(context.currentTime + index*.09 + .15);
-    });
-    let closing = false;
-    const closeContext = () => { if (!closing) { closing = true; void context.close(); } };
-    const close = window.setTimeout(closeContext, 800);
-    return () => {window.clearTimeout(close); closeContext();};
+    audio.playOutcome(outcomeKind);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outcomeKind, outcomeMessage, outcomeMoving]);
+  // Cue-strike sound: fire once per shot, right as the balls start moving.
+  const wasMovingRef = useRef(false);
+  useEffect(() => {
+    const moving = Boolean(hud?.moving);
+    if (moving && !wasMovingRef.current) audio.playCueStrike(hud?.power ?? 0.5);
+    wasMovingRef.current = moving;
+  }, [hud?.moving, hud?.power, audio]);
+  // Local-practice ball-ball/cushion impact sounds: drain the engine's event
+  // log on its own rAF loop (independent of the Babylon render loop, which is
+  // owned by another workstream) so sounds stay in sync with real contacts.
+  useEffect(() => {
+    if (topMode !== 'local' || !engine) return;
+    let frame = 0;
+    const tick = () => {
+      audio.playEvents(engine.consumeNewEvents());
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [topMode, engine, audio]);
+  // Online: each snapshot's `events` field is already the delta since the
+  // previous broadcast, so just play whatever's attached to the latest one.
+  useEffect(() => {
+    if (topMode !== 'online' || !room.snapshot) return;
+    audio.playEvents(room.snapshot.events);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topMode, room.snapshot]);
   const currentTear = topMode === 'local' ? engine?.tear : room.snapshot?.tear;
   const tearKey = currentTear ? topMode === 'local'
     ? `local:${practiceGameSerial.current}:${currentTear.serial}:${currentTear.x}:${currentTear.y}`
@@ -254,6 +272,7 @@ export default function App() {
         {showResult && engine.practiceResult && <PracticeResultScreen result={engine.practiceResult} onAgain={handleRestart} onHome={() => {setEngine(null);setTopMode('menu');}} />}
         {showResult && engine.result && !engine.practiceResult && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
         <div className="game-actions">
+          <SoundControl muted={audio.muted} volume={audio.volume} onToggleMute={() => audio.setMuted(!audio.muted)} onVolumeChange={audio.setVolume} />
           <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
           <button
             className="back-btn"
@@ -321,6 +340,7 @@ export default function App() {
         onHome={() => {room.disconnect();setTopMode('menu');}}
       />}
       <div className="game-actions">
+        <SoundControl muted={audio.muted} volume={audio.volume} onToggleMute={() => audio.setMuted(!audio.muted)} onVolumeChange={audio.setVolume} />
         <EmotePicker onSend={room.sendEmote} muted={room.emotesMuted} onToggleMute={() => room.setEmotesMuted(value => !value)} />
         <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
         <button
@@ -335,6 +355,34 @@ export default function App() {
         </button>
       </div>
       {helpOpen && <HelpModal onClose={closeHelp} backPenalty={room.snapshot.backPenalty} />}
+    </div>
+  );
+}
+
+function SoundControl({ muted, volume, onToggleMute, onVolumeChange }: { muted: boolean; volume: number; onToggleMute: () => void; onVolumeChange: (volume: number) => void }) {
+  return (
+    <div className="sound-control">
+      <button
+        type="button"
+        className={`sound-mute ${muted ? 'muted' : ''}`}
+        onClick={onToggleMute}
+        aria-pressed={muted}
+        aria-label={muted ? '효과음 켜기' : '효과음 끄기'}
+        title={muted ? '효과음 켜기' : '효과음 끄기'}
+      >
+        {muted ? '🔇' : '🔊'}
+      </button>
+      <input
+        type="range"
+        className="sound-volume"
+        min={0}
+        max={1}
+        step={0.05}
+        value={volume}
+        disabled={muted}
+        onChange={event => onVolumeChange(Number(event.target.value))}
+        aria-label="효과음 볼륨"
+      />
     </div>
   );
 }
