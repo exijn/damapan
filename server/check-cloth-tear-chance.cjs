@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { CLOTH_TEAR_CHANCE_DEFAULT, resolveClothTearChance, CLOTH_TEAR_CHANCE, rollClothTear } = require('./dist/game/clothTear');
 
-assert.equal(CLOTH_TEAR_CHANCE_DEFAULT, 0.01, 'permanent default must stay 1%');
+assert.equal(CLOTH_TEAR_CHANCE_DEFAULT, 0.05, 'permanent default must stay 5%');
 
 delete process.env.DAMAPAN_CLOTH_TEAR_TEST_CHANCE;
 assert.equal(resolveClothTearChance(), CLOTH_TEAR_CHANCE_DEFAULT, 'falls back to default when the override env var is unset');
@@ -11,7 +11,7 @@ assert.equal(resolveClothTearChance(), 0.5, 'reads the temporary test override w
 
 for (const bad of ['-0.1', '1.5', 'not-a-number', '']) {
   process.env.DAMAPAN_CLOTH_TEAR_TEST_CHANCE = bad;
-  assert.equal(resolveClothTearChance(), CLOTH_TEAR_CHANCE_DEFAULT, `invalid override "${bad}" must fall back to the 1% default`);
+  assert.equal(resolveClothTearChance(), CLOTH_TEAR_CHANCE_DEFAULT, `invalid override "${bad}" must fall back to the 5% default`);
 }
 delete process.env.DAMAPAN_CLOTH_TEAR_TEST_CHANCE;
 

@@ -20,11 +20,17 @@ export interface RoomSnapshot {
   backPenalty: boolean;
   turnSeconds: number;
   deadlineAt: number | null;
+  /** Server timestamp (ms) the pre-break countdown ends, or null when no
+   * countdown is in progress. */
+  countdownEndAt: number | null;
   serverNow: number;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
   turnIndex: number;
   turnSessionId: string | null;
+  /** Cue ball color for the CURRENT turn -- 'white' | 'yellow', or null
+   * before an engine exists. Belongs to the turn, not to a player. */
+  activeCueColor: string | null;
   moving: boolean;
   winnerIndex: number | null;
   result: MatchResult | null;

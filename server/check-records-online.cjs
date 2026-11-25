@@ -39,7 +39,9 @@ async function main() {
   a.ws.close();
   const result=(await b.wait(m=>m.type==='snapshot' && m.data.phase==='finished')).data;
   assert.equal(result.result.reason,'quit');
-  assert.equal(result.players[1].accountId,bob.account.id);
+  // Turn order is shuffled once at match start, so bob is not guaranteed to
+  // land at a specific position -- just confirm bob is present.
+  assert.ok(result.players.some(p=>p.accountId===bob.account.id));
   const record=await records(bob.cookie);
   assert.equal(record.overall.wins,1);
   assert.equal(record.recent[0].id,result.matchId);

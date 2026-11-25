@@ -21,11 +21,21 @@ export interface RoomSnapshot {
   backPenalty: boolean;
   turnSeconds: number;
   deadlineAt: number | null;
+  /** Server timestamp (ms) the pre-break countdown ends, or null when no
+   * countdown is in progress. The break's physical motion is held (engine
+   * stays non-moving) until this passes, so every client can render the
+   * same server-owned countdown instead of each simulating its own. */
+  countdownEndAt: number | null;
   serverNow: number;
   hostSessionId: string | null;
   lobbyPlayers: LobbyPlayer[];
   turnIndex: number;
   turnSessionId: string | null;
+  /** Cue ball color for the CURRENT turn -- 'white' | 'yellow', or null before
+   * an engine exists. It belongs to the turn, not to a player (see
+   * BilliardsEngine.activeCueColor); persisted on the engine so reconnects
+   * see the same color instead of re-deriving a stale per-player guess. */
+  activeCueColor: string | null;
   moving: boolean;
   winnerIndex: number | null;
   result: MatchResult | null;
@@ -72,6 +82,7 @@ export function buildSnapshot(
   backPenalty = false,
   turnSeconds = 40,
   deadlineAt: number | null = null,
+  countdownEndAt: number | null = null,
 ): RoomSnapshot {
   return {
     roomId,
@@ -81,11 +92,13 @@ export function buildSnapshot(
     backPenalty,
     turnSeconds,
     deadlineAt,
+    countdownEndAt,
     serverNow: Date.now(),
     hostSessionId,
     lobbyPlayers,
     turnIndex: engine ? engine.turnIndex : 0,
     turnSessionId: engine && sessionIds ? sessionIds[engine.turnIndex] : null,
+    activeCueColor: engine ? engine.activeCueColor : null,
     moving: engine ? engine.moving : false,
     winnerIndex: engine ? engine.winnerIndex : null,
     result: engine?.result ?? null,
@@ -98,19 +111,25 @@ export function buildSnapshot(
     closestApproach: engine ? engine.getClosestApproach() : null,
     players:
       engine && sessionIds
-        ? engine.players.map((p, i) => ({
-            sessionId: sessionIds[i],
-            name: p.config.name,
-            score: p.score,
-            everScored: p.everScored,
-            targetScore: p.config.targetScore,
-            finishCushionMin: p.config.finishCushionMin,
-            reachedTarget: p.reachedTarget,
-            forfeited: p.forfeited,
-            cueBallId: p.cueBallId,
-            accountId: lobbyPlayers[i]?.accountId,
-            avatarId: lobbyPlayers[i]?.avatarId,
-          }))
+        ? engine.players.map((p, i) => {
+            // Turn order is shuffled once at match start, so engine player
+            // order no longer matches lobbyPlayers' (original join) order --
+            // look the lobby entry up by session id, not by position.
+            const lobby = lobbyPlayers.find((lp) => lp.sessionId === sessionIds[i]);
+            return {
+              sessionId: sessionIds[i],
+              name: p.config.name,
+              score: p.score,
+              everScored: p.everScored,
+              targetScore: p.config.targetScore,
+              finishCushionMin: p.config.finishCushionMin,
+              reachedTarget: p.reachedTarget,
+              forfeited: p.forfeited,
+              cueBallId: p.cueBallId,
+              accountId: lobby?.accountId,
+              avatarId: lobby?.avatarId,
+            };
+          })
         : [],
     balls: engine ? engine.balls.map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y, height: b.height, orientation: b.orientation })) : [],
   };

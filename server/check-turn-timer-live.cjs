@@ -15,7 +15,9 @@ const connect=async()=>{
   b.send({type:'join',roomId:a.snapshot.roomId,name:'timer-B'});await wait(()=>b.id&&b.snapshot);
   a.send({type:'setConfig',mode:'threecushion',capacity:2,targetScores:[5,5],finishCushionMins:[0,0],turnSeconds:30});
   a.send({type:'ready',ready:true});b.send({type:'ready',ready:true});
-  await wait(()=>a.snapshot?.phase==='playing'&&a.snapshot.deadlineAt,5000);
+  // Match start now holds behind a real 5s server-owned pre-break countdown
+  // before the first deadline appears; give it headroom above exactly 5s.
+  await wait(()=>a.snapshot?.phase==='playing'&&a.snapshot.deadlineAt,8000);
   const before=a.snapshot;
   await wait(()=>a.snapshot.turnIndex!==before.turnIndex,35000);
   await wait(()=>b.snapshot.turnIndex===a.snapshot.turnIndex);

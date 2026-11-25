@@ -283,6 +283,7 @@ export class BilliardsEngine {
         }
         // scoring keeps the turn
       } else {
+        if (this.practice) player.cueBallId = oppositeCue;
         this.lastOutcome = { kind: 'miss', message: `${player.config.name} 미스${this.practice ? ' · 계속 연습' : ' - 턴 교대'}` };
         this.advanceTurn();
       }
@@ -302,6 +303,11 @@ export class BilliardsEngine {
           message: `${player.config.name} 득점! 쿠션 ${result.cushionCountBeforeSecondContact}회 (${player.score}/${player.config.targetScore})`,
         };
       } else {
+        // A failed attempt also swaps the practice cue ball to the other
+        // color (white/yellow), same as four-ball's miss/foul swap -- a
+        // solo three-cushion match alternates both cue balls as the
+        // practice shooter's ball, same pattern as four-ball practice.
+        if (this.practice) player.cueBallId = oppositeCue;
         this.lastOutcome = { kind: 'miss', message: `${player.config.name} 미스${this.practice ? ' · 계속 연습' : ' - 턴 교대'}` };
         this.advanceTurn();
       }

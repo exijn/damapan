@@ -38,30 +38,44 @@ const setup = count => {
  room.handleMessage(ids[0],{type:'setConfig',mode:'fourball',targetScores:Array(count).fill(15),finishCushionMins:Array(count).fill(1),capacity:count});
  ids.forEach(id=>room.handleMessage(id,{type:'ready',ready:true}));
  assert.equal(room.phase,'playing');
+ // Match start now holds the break behind a real 5s server-owned countdown
+ // (see BilliardsRoom.startMatch/beginBreak); resolve it synchronously here
+ // instead of waiting on the real timer, same way the mocked startSimLoop
+ // above already stands in for the real one.
+ room.beginBreak();
  room.startDeadline();
  return {room,ids,sockets,draws:()=>draws};
 };
 
 for (const count of [2,3,4]) {
  const {room,ids,sockets,draws}=setup(count);
- room.handleMessage(ids[0],{type:'shoot',shotId:'normal',input:ordinary});
- assert.equal(draws(),0);
+ // The room's injectable random source is now also used once per match
+ // start to shuffle turn order (count-1 Fisher-Yates swaps); track that as
+ // a fixed baseline so the draw-count assertions below stay about
+ // cloth-tear rolls specifically, not total random() calls.
+ const base=draws();
+ // Turn order is shuffled at match start now (see BilliardsRoom.startMatch),
+ // so "id[0] always shoots first" no longer holds -- target whichever
+ // session is actually at engine position 0 instead.
+ const shooterId=room.sessionIds[0];
+ room.handleMessage(shooterId,{type:'shoot',shotId:'normal',input:ordinary});
+ assert.equal(draws()-base,0);
  settle(room.engine);
  room.engine.turnIndex=0;
  const scoreBeforeTear=room.engine.players[0].score;
  if(count>2) room.engine.players[2].score=3;
- room.handleMessage(ids[0],{type:'shoot',shotId:'invalid',input:{...dig,power:NaN}});
- assert.equal(draws(),0);
- room.handleMessage(ids[0],{type:'shoot',shotId:'out-of-range',input:{...dig,power:2}});
- room.handleMessage(ids[0],{type:'shoot',input:dig});
- assert.equal(draws(),0);
- room.handleMessage(ids[0],{type:'shoot',shotId:'dig',input:dig});
- assert.equal(draws(),1);
+ room.handleMessage(shooterId,{type:'shoot',shotId:'invalid',input:{...dig,power:NaN}});
+ assert.equal(draws()-base,0);
+ room.handleMessage(shooterId,{type:'shoot',shotId:'out-of-range',input:{...dig,power:2}});
+ room.handleMessage(shooterId,{type:'shoot',input:dig});
+ assert.equal(draws()-base,0);
+ room.handleMessage(shooterId,{type:'shoot',shotId:'dig',input:dig});
+ assert.equal(draws()-base,1);
  assert.equal(room.engine.players[0].forfeited,true);
  assert.equal(room.engine.players[0].score,scoreBeforeTear);
  assert.ok(room.engine.tear);
- room.handleMessage(ids[0],{type:'shoot',shotId:'dig',input:dig});
- assert.equal(draws(),1);
+ room.handleMessage(shooterId,{type:'shoot',shotId:'dig',input:dig});
+ assert.equal(draws()-base,1);
  if(count>2) assert.equal(room.engine.turnIndex,1);
  assert.ok(sockets.every(ws=>ws.messages.at(-1).data.tear?.serial===room.engine.tear.serial));
  if(count===2) {

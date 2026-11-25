@@ -1,6 +1,6 @@
 import type { ShotInput } from './types';
 
-export const CLOTH_TEAR_CHANCE_DEFAULT = 0.01;
+export const CLOTH_TEAR_CHANCE_DEFAULT = 0.05;
 
 /** Temporary, reversible production test override. Unset (or remove) the
  * DAMAPAN_CLOTH_TEAR_TEST_CHANCE env var to return to the 1% default --
