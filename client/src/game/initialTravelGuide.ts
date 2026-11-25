@@ -1,16 +1,14 @@
 import { firstContact, type AimBall } from './firstContact';
 import { ballBounds, type TableSpec } from './tableSpec';
-import { PHYSICS } from './constants';
-import { PHYSICS_DT } from './constants';
-import { applyCueStrike } from './cueStrike';
-import { createBall, isMoving, stepPhysics, type PhysicsEvent } from './physics';
 
 export interface InitialTravelGuide {
   start: { x: number; y: number };
   end: { x: number; y: number };
   first: 'ball' | 'rail' | 'limit';
-  /** Short cue-ball preview after one rail, integrated with the shot model.
-   * Null after ball contact because the rest of that shot is not predicted. */
+  /** Short, dimmer hint past a rail contact (angle-of-incidence reflection,
+   * no spin-curve). Null past a ball contact -- cue-ball deflection depends
+   * too much on spin to approximate honestly, so it's left unshown rather
+   * than implying a solved path. */
   continuation: { x: number; y: number } | null;
 }
 
@@ -22,40 +20,13 @@ export function canShowInitialGuide(state: {
 }
 
 const CONTINUATION_REACH = 0.3;
-const continuationCache = new Map<string, { x: number; y: number } | null>();
-
-function railContinuation(cue: AimBall, angle: number, power: number, top: number, side: number, spec: TableSpec) {
-  const key = [cue.x, cue.y, angle, power, top, side, spec.width].join(':');
-  if (continuationCache.has(key)) return continuationCache.get(key) ?? null;
-  const ball = createBall(cue.id, { x: cue.x, y: cue.y }, spec.ballRadius);
-  applyCueStrike(ball, { angleRad: angle, power, spinTop: top, spinSide: side, mode: 'normal' });
-  ball.state = 'sliding';
-  const events: PhysicsEvent[] = [];
-  let hit = false, traveled = 0;
-  for (let step = 0; step < 10000 && isMoving([ball]); step++) {
-    const before = { ...ball.pos };
-    stepPhysics([ball], PHYSICS_DT, step * PHYSICS_DT, events, spec);
-    if (hit) {
-      traveled += Math.hypot(ball.pos.x - before.x, ball.pos.y - before.y);
-      if (traveled >= CONTINUATION_REACH) break;
-    } else if (events.some(event => event.type === 'cushion')) {
-      hit = true;
-    }
-  }
-  const result = hit && traveled > 0 ? { ...ball.pos } : null;
-  if (continuationCache.size > 64) continuationCache.clear();
-  continuationCache.set(key, result);
-  return result;
-}
 
 /** Local, straight first segment only. The shot engine starts normal shots on
  * this heading; it does not apply side spin until a cushion is contacted.
  * Runs all the way to the first ball or the actual rail -- maxDistance is
  * just a generic safety cap (larger than any real table diagonal), not a
  * deliberate preview limit. */
-export function initialTravelGuide(cue: AimBall, balls: AimBall[], angle: number, spec: TableSpec, maxDistance = 10, spinSide = 0, power = .5, spinTop = 0): InitialTravelGuide | null {
-  const shotAngle = angle;
-  angle += Math.max(-1, Math.min(1, spinSide)) * PHYSICS.squirtRadians;
+export function initialTravelGuide(cue: AimBall, balls: AimBall[], angle: number, spec: TableSpec, maxDistance = 10): InitialTravelGuide | null {
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const bounds = ballBounds(spec);
   const railX = Math.abs(dx) < 1e-10 ? Infinity : ((dx > 0 ? bounds.maxX : bounds.minX) - cue.x) / dx;
@@ -69,7 +40,11 @@ export function initialTravelGuide(cue: AimBall, balls: AimBall[], angle: number
   const end = { x: cue.x + dx * distance, y: cue.y + dy * distance };
   let continuation: { x: number; y: number } | null = null;
   if (first === 'rail') {
-    if (maxDistance - distance >= CONTINUATION_REACH) continuation = railContinuation(cue, shotAngle, power, spinTop, spinSide, spec);
+    const hitXRail = railX <= railY;
+    const reflectDx = hitXRail ? -dx : dx;
+    const reflectDy = hitXRail ? dy : -dy;
+    const reach = Math.min(CONTINUATION_REACH, maxDistance - distance);
+    continuation = { x: end.x + reflectDx * reach, y: end.y + reflectDy * reach };
   }
   return {
     start: { x: cue.x + dx * (spec.ballRadius + .002), y: cue.y + dy * (spec.ballRadius + .002) },

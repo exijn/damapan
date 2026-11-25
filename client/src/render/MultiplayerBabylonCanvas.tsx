@@ -96,7 +96,12 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       controls.discard();
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
-        if (mesh) { mesh.position.set(ball.x, spec.ballRadius + (ball.height ?? 0), ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
+        if (mesh) {
+          mesh.position.set(ball.x, spec.ballRadius + (ball.height ?? 0), ball.y);
+          if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation);
+          const tear = tearFocusRef.current;
+          mesh.setEnabled(!tear || Math.hypot(ball.x - tear.x, ball.y - tear.y) > spec.ballRadius * 1.2);
+        }
       }
       updateTearVisual(tearMesh, snap.tear, performance.now(), tearStarted);
       restoringTearCamera = focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, babylonEngine.getDeltaTime() / 1000, restoringTearCamera);
@@ -110,7 +115,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
       updateInitialGuide(aimGuide, aimGuideContinuation, canGuide && cueBallForDisplay ? initialTravelGuide(
-        cueBallForDisplay, snap.balls, controls.aimAngle, spec, 10, controls.spinSide, controls.power, controls.spinTop,
+        cueBallForDisplay, snap.balls, controls.aimAngle, spec,
       ) : null);
 
       if (isMyTurn() && cueBallForDisplay) {

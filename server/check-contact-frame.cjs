@@ -43,9 +43,9 @@ function shoot(angleRad, spinTop, spinSide, mode) {
   assert.equal(engine.shoot({angleRad,power:.5,spinTop,spinSide,mode}),true);
   return engine.getBall('white').angular;
 }
-assert.ok(shoot(0,0,1,'normal').y < 0, 'normal right-side contact gives negative yaw');
-assert.ok(shoot(Math.PI/2,0,1,'normal').y < 0, 'normal right-side yaw follows rotated aim');
-assert.ok(shoot(0,0,-1,'normal').y > 0, 'normal left-side contact reverses yaw');
+assert.ok(shoot(0,0,1,'normal').y > 0, 'normal right-side contact keeps the verified spinSide sign');
+assert.ok(shoot(Math.PI/2,0,1,'normal').y > 0, 'normal right-side yaw follows rotated aim');
+assert.ok(shoot(0,0,-1,'normal').y < 0, 'normal left-side contact reverses yaw');
 const neutralMasse = shoot(0,0,0,'masse');
 assert.ok(shoot(0,1,0,'masse').x < neutralMasse.x, 'Masse top-rail offset changes torque around X');
 assert.ok(shoot(0,0,1,'masse').z < neutralMasse.z, 'Masse right-rail offset changes torque around Z');

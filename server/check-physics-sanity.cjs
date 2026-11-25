@@ -49,5 +49,8 @@ for (const mode of ['fourball', 'threecushion']) {
   const result = shot(mode, 1, 0, 0, .16);
   const circuit = 2 * (TABLE_SPECS[mode].width + TABLE_SPECS[mode].height);
   console.log(mode, '100% center travel:', result.distance.toFixed(3), 'm =', (result.distance / circuit).toFixed(3), 'circuits');
-  assert(result.distance / circuit >= 3 && result.distance / circuit <= 4);
+  // The owner chose the pre-rewrite response over the newer, longer travel.
+  // Lock down its measured circuit distance so future tuning is explicit.
+  const previousCircuits = mode === 'fourball' ? 1.168 : 1.041;
+  assert(Math.abs(result.distance / circuit - previousCircuits) < .03);
 }

@@ -42,7 +42,7 @@ for (const camera of ['top','behind']) {
       assert.ok(game.shoot(shot));
       const ball=game.getBall(game.getCurrentPlayer().cueBallId);
       assert.equal(Math.sign(ball.spin[field === 'spinTop'?'top':'side']),sign,`${camera} ${name} engine spin`);
-      if (field === 'spinSide') assert.equal(Math.sign(ball.angular.y),-sign,`${camera} ${name} vertical angular sign from contact cross product`);
+      if (field === 'spinSide') assert.equal(Math.sign(ball.angular.y),sign,`${camera} ${name} vertical angular sign`);
     }
     if (fine) {
       const coarse = new GameControls();coarse.keyDown(key(name),false);coarse.keyUp(key(name));coarse.tick(true);

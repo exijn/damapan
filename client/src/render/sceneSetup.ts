@@ -321,6 +321,9 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
 
   // --- cameras ---
   const topCamera = new ArcRotateCamera('top', TOP_CAMERA_ALPHA, TOP_CAMERA_BETA, spec.width === TABLE_SPECS.fourball.width ? 2.40 : TOP_CAMERA_RADIUS, Vector3.Zero(), scene);
+  // The cloth-tear close-up brings the camera within Babylon's default 1 m
+  // near plane. Keep the cloth visible instead of clipping through the table.
+  topCamera.minZ = 0.01;
   topCamera.lowerRadiusLimit = 1.5;
   topCamera.upperRadiusLimit = 5.5;
   topCamera.lowerBetaLimit = 0.05;

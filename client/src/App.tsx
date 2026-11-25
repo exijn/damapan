@@ -21,7 +21,7 @@ import { OnlineLobby } from './ui/OnlineLobby';
 import { SetupScreen } from './ui/SetupScreen';
 import { ResultScreen } from './ui/ResultScreen';
 import { PracticeResultScreen } from './ui/PracticeResultScreen';
-import { ClothTearCutscene } from './ui/ClothTearCutscene';
+import { ClothTearCutscene, CLOTH_TEAR_DURATION_MS, CLOTH_TEAR_SKIP_MS } from './ui/ClothTearCutscene';
 import type { ClothTear } from './render/clothTearVisual';
 import { practiceApi } from './net/practiceApi';
 import type { ShotInput } from './game/types';
@@ -109,13 +109,16 @@ export default function App() {
   }, [resultKey, resultReason]);
   useEffect(() => {
     if (!tearCutscene) return;
-    const finish = () => { setTearCutscene(null); setShowResult(true); };
+    const finish = () => {
+      setTearCutscene(current => current?.key === tearCutscene.key ? null : current);
+      setShowResult(true);
+    };
     const interval = window.setInterval(() => setTearElapsed(performance.now() - tearCutscene.started), 100);
-    const timeout = window.setTimeout(finish, Math.max(0, 5600 - (performance.now() - tearCutscene.started)));
+    const timeout = window.setTimeout(finish, Math.max(0, CLOTH_TEAR_DURATION_MS - (performance.now() - tearCutscene.started)));
     const onKey = (event: KeyboardEvent) => {
-      if (event.code === 'Space' && performance.now() - tearCutscene.started >= 2000) {
-        event.preventDefault(); event.stopImmediatePropagation(); finish();
-      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.code === 'Space' && performance.now() - tearCutscene.started >= CLOTH_TEAR_SKIP_MS) finish();
     };
     window.addEventListener('keydown', onKey, true);
     return () => { window.clearInterval(interval); window.clearTimeout(timeout); window.removeEventListener('keydown', onKey, true); };
@@ -143,6 +146,7 @@ export default function App() {
   };
 
   const handleStart = (m: GameMode, p0: PlayerConfig) => {
+    setTearCutscene(null); setShowResult(false);
     practiceGameSerial.current += 1;
     configsRef.current = { p0 };
     const session = practiceApi.start();
@@ -156,6 +160,7 @@ export default function App() {
 
   const handleRestart = () => {
     if (!configsRef.current) return;
+    setTearCutscene(null); setShowResult(false);
     practiceGameSerial.current += 1;
     const session = practiceApi.start();
     void session.catch(() => {});
@@ -244,7 +249,7 @@ export default function App() {
       <div className="game-root">
         <BabylonCanvas engine={engine} onHudUpdate={setHud} onRestartRequest={handleRestart} onMasseRoll={rollPracticeTear} onShotError={setPracticeError} helpOpen={helpOpen} tearFocus={tearCutscene?.tear ?? null} />
         <Hud snap={hud} />
-        {tearCutscene && <ClothTearCutscene elapsed={tearElapsed} onSkip={() => { if (tearElapsed >= 2000) {setTearCutscene(null);setShowResult(true);} }} />}
+        {tearCutscene && <ClothTearCutscene elapsed={tearElapsed} onSkip={() => { if (performance.now() - tearCutscene.started >= CLOTH_TEAR_SKIP_MS) {setTearCutscene(null);setShowResult(true);} }} />}
         {practiceError && <div className="practice-server-error" role="alert">{practiceError}</div>}
         {showResult && engine.practiceResult && <PracticeResultScreen result={engine.practiceResult} onAgain={handleRestart} onHome={() => {setEngine(null);setTopMode('menu');}} />}
         {showResult && engine.result && !engine.practiceResult && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
@@ -299,7 +304,7 @@ export default function App() {
         helpOpen={helpOpen}
         tearFocus={tearCutscene?.tear ?? null}
       />
-      {tearCutscene && <ClothTearCutscene elapsed={tearElapsed} onSkip={() => { if (tearElapsed >= 2000) {setTearCutscene(null);setShowResult(true);} }} />}
+      {tearCutscene && <ClothTearCutscene elapsed={tearElapsed} onSkip={() => { if (performance.now() - tearCutscene.started >= CLOTH_TEAR_SKIP_MS) {setTearCutscene(null);setShowResult(true);} }} />}
       <Hud snap={hud} emote={visibleEmote && emotePlayerIndex >= 0 ? {
         playerIndex: emotePlayerIndex,
         serial: visibleEmote.serial,

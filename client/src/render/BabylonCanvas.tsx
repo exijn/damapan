@@ -3,7 +3,6 @@ import { GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
-import { PHYSICS_DT } from '../game/constants';
 import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotInput, ShotOutcome } from '../game/types';
@@ -122,7 +121,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     const clearKeys = () => { controls.clear(); };
     window.addEventListener('blur', clearKeys);
 
-    const PHYSICS_SUBSTEP = PHYSICS_DT;
+    const PHYSICS_SUBSTEP = 1 / 240;
     let physicsAccumulator = 0;
     // Four-ball's opening roll starts paused for a few seconds so a player who
     // just entered has a moment to read the controls help before it fires.
@@ -154,7 +153,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       if (breakCountdown <= 0) {
         physicsAccumulator += dt;
         let stepsThisFrame = 0;
-        while (physicsAccumulator >= PHYSICS_SUBSTEP && stepsThisFrame < 50) {
+        while (physicsAccumulator >= PHYSICS_SUBSTEP && stepsThisFrame < 12) {
           engine.step(PHYSICS_SUBSTEP);
           physicsAccumulator -= PHYSICS_SUBSTEP;
           stepsThisFrame += 1;
@@ -164,7 +163,12 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       // sync meshes
       for (const ball of engine.balls) {
         const mesh = ballMeshes.get(ball.id);
-        if (mesh) { mesh.position.set(ball.pos.x, ball.radius + ball.height, ball.pos.y); mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
+        if (mesh) {
+          mesh.position.set(ball.pos.x, ball.radius + ball.height, ball.pos.y);
+          mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation);
+          const tear = tearFocusRef.current;
+          mesh.setEnabled(!tear || Math.hypot(ball.pos.x - tear.x, ball.pos.y - tear.y) > ball.radius * 1.2);
+        }
       }
       updateTearVisual(tearMesh, engine.tear, performance.now(), tearStarted);
       restoringTearCamera = focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, dt, restoringTearCamera);
@@ -178,7 +182,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       });
       updateInitialGuide(aimGuide, aimGuideContinuation, canGuide ? initialTravelGuide(
         {id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y},
-        engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})), controls.aimAngle, spec, 10, controls.spinSide, controls.power, controls.spinTop,
+        engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})), controls.aimAngle, spec,
       ) : null);
 
       // cue indicator

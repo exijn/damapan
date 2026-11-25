@@ -1,10 +1,11 @@
 import { createFourBallBreak, generateBreakPositions } from './breakSetup';
-import { JUMP_LAUNCH_SPEED, MAX_SHOT_SIM_SECONDS, PHYSICS_DT } from './constants';
+import { JUMP_LAUNCH_SPEED, MAX_SHOT_SPEED, MAX_SHOT_SIM_SECONDS } from './constants';
 import { createBall, forceSettle, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
-import { applyCueStrike } from './cueStrike';
+import { impactPoint, tableImpactPoint, CONTACT_OFFSET_FRACTION } from './impactPoint';
 import { TABLE_SPECS } from './tableSpec';
 import { evaluateFourBallShot, evaluateThreeCushionShot } from './rules';
 import type { GameMode, MatchResult, PlayerConfig, PlayerRuntime, PracticeResult, ShotInput, ShotOutcome } from './types';
+import { fromAngle, scale } from './vec2';
 
 const WHITE = 'white';
 const YELLOW = 'yellow';
@@ -21,7 +22,6 @@ export class BilliardsEngine {
   balls: Ball[] = [];
   moving = false;
   elapsed = 0;
-  private stepAccumulator = 0;
   private events: PhysicsEvent[] = [];
   winnerIndex: number | null = null;
   lastOutcome: ShotOutcome | null = null;
@@ -53,7 +53,6 @@ export class BilliardsEngine {
     this.events = [];
     this.moving = this.opening;
     this.elapsed = 0;
-    this.stepAccumulator = 0;
   }
 
   /** True while the four-ball opening roll is still in flight (before the first real turn). */
@@ -144,9 +143,39 @@ export class BilliardsEngine {
       else this.forfeitPlayer(this.turnIndex, 'cloth-tear');
       return true;
     }
-    applyCueStrike(cue, input);
+    const dir = fromAngle(input.angleRad);
+    const speed = Math.max(0.05, Math.min(1, input.power)) * MAX_SHOT_SPEED;
+    const elevation = input.mode === 'masse' ? 75 * Math.PI / 180 : 0;
+    const spinTop = Math.max(-1, Math.min(1, input.spinTop));
+    const spinSide = Math.max(-1, Math.min(1, input.spinSide));
+    cue.vel = scale(dir, speed * Math.cos(elevation));
+    if (input.mode === 'masse') {
+      const point = tableImpactPoint(spinTop, spinSide, cue.radius);
+      // Delta from a top-center hit: I = 2/5 mr² and Δω = (r × J)/I.
+      // The horizontal axes are fixed to the table; the cue's aim determines J.
+      const horizontal = speed * Math.cos(elevation);
+      const downward = -speed * Math.sin(elevation);
+      const heightDelta = point.y - cue.radius;
+      const torque = 2.5 / (cue.radius * cue.radius);
+      const baseRoll = speed / cue.radius * (1 - elevation * .5);
+      cue.angular = {
+        x: dir.y * baseRoll + torque * (heightDelta * horizontal * dir.y - point.z * downward),
+        y: torque * (point.z * horizontal * dir.x - point.x * horizontal * dir.y),
+        z: -dir.x * baseRoll + torque * (point.x * downward - heightDelta * horizontal * dir.x),
+      };
+    } else {
+      const point = impactPoint(spinTop, spinSide, cue.radius);
+      // Apply the marker's clipped contact offset, not the unclipped inputs.
+      // The verified cue-relative sign gives positive yaw for a right-side hit.
+      const rollRatio = 1 + 2.5 * point.vertical / cue.radius;
+      cue.angular = {
+        x: dir.y * speed / cue.radius * rollRatio,
+        y: point.lateral / (cue.radius * CONTACT_OFFSET_FRACTION) * speed / cue.radius * .45,
+        z: -dir.x * speed / cue.radius * rollRatio,
+      };
+    }
     cue.state = 'sliding';
-    cue.spin = { top: Math.max(-1, Math.min(1, input.spinTop)), side: Math.max(-1, Math.min(1, input.spinSide)) };
+    cue.spin = { top: spinTop, side: spinSide };
     // A masse/dig shot also hops the cue ball briefly, clearing rails and
     // other balls in its path until it lands and resumes normal contact.
     cue.height = 0;
@@ -154,7 +183,6 @@ export class BilliardsEngine {
     this.tear = null;
     this.events = [];
     this.elapsed = 0;
-    this.stepAccumulator = 0;
     this.moving = true;
     this.lastOutcome = null;
     return true;
@@ -163,13 +191,10 @@ export class BilliardsEngine {
   /** Advance physics by dt seconds. Returns true if a shot just resolved this call. */
   step(dt: number): boolean {
     if (!this.moving || this.tear) return false;
-    this.stepAccumulator += Math.max(0, Math.min(dt, 0.25));
-    while (this.stepAccumulator + 1e-12 >= PHYSICS_DT && this.moving) {
-      stepPhysics(this.balls, PHYSICS_DT, this.elapsed, this.events, TABLE_SPECS[this.mode]);
-      this.elapsed += PHYSICS_DT;
-      this.stepAccumulator -= PHYSICS_DT;
-      if (this.elapsed > MAX_SHOT_SIM_SECONDS) forceSettle(this.balls);
-      if (isMoving(this.balls)) continue;
+    stepPhysics(this.balls, dt, this.elapsed, this.events, TABLE_SPECS[this.mode]);
+    this.elapsed += dt;
+    if (this.elapsed > MAX_SHOT_SIM_SECONDS) forceSettle(this.balls);
+    if (!isMoving(this.balls)) {
       this.moving = false;
       if (this.opening) { this.opening = false; this.events = []; return true; }
       this.resolveShot();
