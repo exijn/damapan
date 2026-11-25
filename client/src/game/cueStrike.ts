@@ -44,8 +44,17 @@ export function cueStrikeSpeed(power: number, offsetVertical: number, offsetLate
   // sideways deflection far less than a rigid rod would, so some of the
   // sideways offset shows up as the cue ball's path bending off the aim line,
   // opposite the side spin it imparts.
+  //
+  // tan(squirt) = 2.5*x*sqrt(1-x^2) / (1 + m_ball/m_e + 2.5*(1-x^2)), x = offset/R.
+  // The earlier `atan(x * m_ball/(m_ball+m_e))` was not this formula -- it grew
+  // ~linearly with x and had no high-offset rolloff, overstating squirt by
+  // roughly an order of magnitude at large side spin.
   const effectiveEndMass = CUE_END_MASS / CUE_END_INERTIA_COEFF;
-  const squirtAngle = Math.atan((offsetLateral / ballRadius) * (ballMass / (ballMass + effectiveEndMass)));
+  const x = offsetLateral / ballRadius;
+  const oneMinusX2 = Math.max(0, 1 - x * x);
+  const squirtNumerator = 2.5 * x * Math.sqrt(oneMinusX2);
+  const squirtDenominator = 1 + ballMass / effectiveEndMass + 2.5 * oneMinusX2;
+  const squirtAngle = Math.atan(squirtNumerator / squirtDenominator);
 
   return { ballSpeed, miscue, gripFactor, squirtAngle };
 }

@@ -3,7 +3,8 @@ import { GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
-import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
+import { canShowInitialGuide } from '../game/initialTravelGuide';
+import { simulateAimPreview, type AimPreview } from '../game/aimPreview';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotInput, ShotOutcome } from '../game/types';
 import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide } from './sceneSetup';
@@ -66,13 +67,19 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     if (!canvas) return;
 
     const spec = TABLE_SPECS[engine.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, tearMesh, topCamera, behindCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, objectBallGuide, tearMesh, topCamera, behindCamera } = buildTableScene(
       canvas,
       engine.balls.map((b) => b.id),
       spec,
     );
 
     let pendingShot: { at: number; input: ShotInput; shotId: string; tear: boolean | null; error: boolean } | null = null;
+    // Throttled so the (now physics-simulated) aim preview doesn't recompute
+    // every single frame -- only when aim/spin/power actually changed, and
+    // not more often than every ~70ms.
+    let lastGuide: AimPreview | null = null;
+    let lastGuideKey = '';
+    let lastGuideAt = 0;
     let cameraMode: CameraMode = 'top';
 
     // --- input state ---
@@ -182,10 +189,19 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
         aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
-      updateInitialGuide(aimGuide, aimGuideContinuation, canGuide ? initialTravelGuide(
-        {id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y},
-        engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})), controls.aimAngle, spec,
-      ) : null);
+      if (canGuide) {
+        const now = performance.now();
+        const key = `${cueBall.id}|${controls.aimAngle.toFixed(4)}|${controls.power.toFixed(3)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBall.pos.x.toFixed(4)}|${cueBall.pos.y.toFixed(4)}`;
+        if (key !== lastGuideKey && now - lastGuideAt >= 70) {
+          lastGuideKey = key;
+          lastGuideAt = now;
+          lastGuide = simulateAimPreview(cueBall.id, engine.balls, controls.shotInput(), spec);
+        }
+      } else {
+        lastGuide = null;
+        lastGuideKey = '';
+      }
+      updateInitialGuide(aimGuide, aimGuideContinuation, objectBallGuide, canGuide ? lastGuide : null);
 
       // cue indicator
       if (engine.canShoot() && !tearFocusRef.current) {

@@ -3,7 +3,9 @@ import { GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
-import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
+import { canShowInitialGuide } from '../game/initialTravelGuide';
+import { simulateAimPreview, type AimPreview } from '../game/aimPreview';
+import { createBall } from '../game/physics';
 import type { ShotInput } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
 import type { CameraMode, HudSnapshot } from './BabylonCanvas';
@@ -36,13 +38,16 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     if (!canvas) return;
 
     const spec = TABLE_SPECS[snapshot.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, tearMesh, topCamera, behindCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, objectBallGuide, tearMesh, topCamera, behindCamera } = buildTableScene(
       canvas,
       snapshotRef.current.balls.map((b) => b.id),
       spec,
     );
 
     let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number; mode: StrokeMode } | null = null;
+    let lastGuide: AimPreview | null = null;
+    let lastGuideKey = '';
+    let lastGuideAt = 0;
     let cameraMode: CameraMode = 'top';
 
     const controls = new GameControls();
@@ -116,9 +121,20 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
         aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
-      updateInitialGuide(aimGuide, aimGuideContinuation, canGuide && cueBallForDisplay ? initialTravelGuide(
-        cueBallForDisplay, snap.balls, controls.aimAngle, spec,
-      ) : null);
+      if (canGuide && cueBallForDisplay) {
+        const now = performance.now();
+        const key = `${cueBallForDisplay.id}|${controls.aimAngle.toFixed(4)}|${controls.power.toFixed(3)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBallForDisplay.x.toFixed(4)}|${cueBallForDisplay.y.toFixed(4)}`;
+        if (key !== lastGuideKey && now - lastGuideAt >= 70) {
+          lastGuideKey = key;
+          lastGuideAt = now;
+          const simBalls = snap.balls.map((b) => createBall(b.id, { x: b.x, y: b.y }, spec.ballRadius, spec.ballMass));
+          lastGuide = simulateAimPreview(cueBallForDisplay.id, simBalls, controls.shotInput(), spec);
+        }
+      } else {
+        lastGuide = null;
+        lastGuideKey = '';
+      }
+      updateInitialGuide(aimGuide, aimGuideContinuation, objectBallGuide, canGuide && cueBallForDisplay ? lastGuide : null);
 
       if (isMyTurn() && cueBallForDisplay) {
         cueIndicator.setEnabled(true);
