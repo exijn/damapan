@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import './App.css';
 import './bright.css';
 import './identity.css';
+import './hud-layout.css';
 import { identityApi, type Account, type Records } from './net/identityApi';
 import { CONTROL_MAP } from './render/gameControls';
 import { SignUpScreen } from './ui/identity/SignUpScreen';
 import { LoginScreen } from './ui/identity/LoginScreen';
 import { ProfileScreen } from './ui/identity/ProfileScreen';
 import { EmotePicker } from './ui/social/EmotePicker';
-import { EmoteBubble } from './ui/social/EmoteBubble';
 import { QUICK_EMOTES } from './ui/social/emotes';
 import { BilliardsEngine } from './game/engine';
 import type { GameMode, PlayerConfig } from './game/types';
@@ -203,18 +203,20 @@ export default function App() {
         {practiceError && <div className="practice-server-error" role="alert">{practiceError}</div>}
         {showResult && engine.practiceResult && <PracticeResultScreen result={engine.practiceResult} onAgain={handleRestart} onHome={() => {setEngine(null);setTopMode('menu');}} />}
         {showResult && engine.result && !engine.practiceResult && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
-        <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
+        <div className="game-actions">
+          <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
+          <button
+            className="back-btn"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setEngine(null);
+              setTopMode('menu');
+            }}
+          >
+            메뉴로
+          </button>
+        </div>
         {helpOpen && <HelpModal onClose={closeHelp} practice />}
-        <button
-          className="back-btn"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setEngine(null);
-            setTopMode('menu');
-          }}
-        >
-          메뉴로
-        </button>
       </div>
     );
   }
@@ -239,6 +241,9 @@ export default function App() {
     );
   }
 
+  const visibleEmote = room.lastEmote && room.lastEmote.serial !== dismissedEmote ? room.lastEmote : null;
+  const emotePlayerIndex = visibleEmote ? room.snapshot.players.findIndex(player => player.sessionId === visibleEmote.sessionId) : -1;
+
   return (
     <div className="game-root">
       <MultiplayerBabylonCanvas
@@ -248,12 +253,12 @@ export default function App() {
         onHudUpdate={setHud}
         helpOpen={helpOpen}
       />
-      <Hud snap={hud} />
-      <EmotePicker onSend={room.sendEmote} muted={room.emotesMuted} onToggleMute={() => room.setEmotesMuted(value => !value)} />
-      {room.lastEmote && room.lastEmote.serial !== dismissedEmote && <div className="room-emote-bubble">
-        <strong>{room.snapshot.players.find(player => player.sessionId === room.lastEmote?.sessionId)?.name ?? '참가자'}</strong>
-        <EmoteBubble key={room.lastEmote.serial} text={QUICK_EMOTES.find(emote => emote.id === room.lastEmote?.emoteId)?.label ?? ''} onDone={() => setDismissedEmote(room.lastEmote!.serial)} />
-      </div>}
+      <Hud snap={hud} emote={visibleEmote && emotePlayerIndex >= 0 ? {
+        playerIndex: emotePlayerIndex,
+        serial: visibleEmote.serial,
+        text: QUICK_EMOTES.find(emote => emote.id === visibleEmote.emoteId)?.label ?? '',
+        onDone: () => setDismissedEmote(visibleEmote.serial),
+      } : undefined} />
       {showResult && room.snapshot.result && <ResultScreen
         result={room.snapshot.result}
         me={room.snapshot.players.findIndex(player => player.sessionId === room.sessionId)}
@@ -263,18 +268,21 @@ export default function App() {
         canReturnLobby={room.sessionId === room.snapshot.hostSessionId}
         onHome={() => {room.disconnect();setTopMode('menu');}}
       />}
-      <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
+      <div className="game-actions">
+        <EmotePicker onSend={room.sendEmote} muted={room.emotesMuted} onToggleMute={() => room.setEmotesMuted(value => !value)} />
+        <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
+        <button
+          className="back-btn"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            room.disconnect();
+            setTopMode('menu');
+          }}
+        >
+          나가기
+        </button>
+      </div>
       {helpOpen && <HelpModal onClose={closeHelp} backPenalty={room.snapshot.backPenalty} />}
-      <button
-        className="back-btn"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          room.disconnect();
-          setTopMode('menu');
-        }}
-      >
-        나가기
-      </button>
     </div>
   );
 }
