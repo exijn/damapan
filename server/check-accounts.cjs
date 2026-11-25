@@ -37,10 +37,16 @@ try {
   room.handleMessage('a', {type:'setConfig', mode:'threecushion', capacity:2, targetScores:[1,1], finishCushionMins:[0,0]});
   room.handleMessage('a', {type:'ready', ready:true}); room.handleMessage('b', {type:'ready', ready:true});
   assert.equal(room.phase, 'playing');
-  assert.equal(a.messages.at(-1).data.players[0].accountId, alice.id);
-  assert.equal(a.messages.at(-1).data.players[1].avatarId, bob.avatarId);
+  // Turn order is shuffled once at match start, so alice/bob are not
+  // guaranteed to land at specific positions -- look each up by account.
+  const firstSnapPlayers = a.messages.at(-1).data.players;
+  assert.ok(firstSnapPlayers.some(p => p.accountId === alice.id));
+  assert.ok(firstSnapPlayers.some(p => p.accountId === bob.id && p.avatarId === bob.avatarId));
   const id = room.matchId;
-  room.engine.forfeitPlayer(0, 'quit');
+  // Turn order is shuffled, so alice (session 'a') is not guaranteed to be
+  // at engine position 0 -- forfeit her actual position so bob reliably
+  // wins, matching the record-keeping assertions below.
+  room.engine.forfeitPlayer(room.sessionIds.indexOf('a'), 'quit');
   room.finalizeResult(); room.finalizeResult();
   assert.equal(room.phase, 'finished');
   assert.equal(store.records(bob.id).overall.wins, 1);

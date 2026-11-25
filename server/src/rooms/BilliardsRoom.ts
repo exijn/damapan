@@ -375,16 +375,22 @@ export class BilliardsRoom {
     this.engine.moving = false;
     this.stopSimLoop();
     const result = this.engine.result;
-    const participants: StoredMatch['participants'] = this.engine.players.map((player, i) => ({
-      accountId: this.lobbyPlayers[i]?.accountId ?? null,
-      nickname: player.config.name,
-      avatarId: this.lobbyPlayers[i]?.avatarId ?? null,
-      targetScore: player.config.targetScore,
-      finishCushionMin: player.config.finishCushionMin,
-      score: player.score,
-      outcome: player.forfeited ? 'forfeit' : i === result.winnerIndex ? 'win' : 'loss',
-      forfeitReason: player.forfeitReason,
-    }));
+    // Turn order is shuffled once at match start, so engine player order no
+    // longer matches lobbyPlayers' (original join) order -- look the lobby
+    // entry up by session id, not by position.
+    const participants: StoredMatch['participants'] = this.engine.players.map((player, i) => {
+      const lobby = this.lobbyPlayers.find(lp => lp.sessionId === this.sessionIds?.[i]);
+      return {
+        accountId: lobby?.accountId ?? null,
+        nickname: player.config.name,
+        avatarId: lobby?.avatarId ?? null,
+        targetScore: player.config.targetScore,
+        finishCushionMin: player.config.finishCushionMin,
+        score: player.score,
+        outcome: player.forfeited ? 'forfeit' : i === result.winnerIndex ? 'win' : 'loss',
+        forfeitReason: player.forfeitReason,
+      };
+    });
     // Guest-only matches have no permanent account record.
     if (participants.some(p => p.accountId)) this.recordQueue.push({id:this.matchId, playedAt:new Date().toISOString(), mode:this.mode, backPenalty:this.backPenalty, reason:result.reason, winnerAccountId:participants[result.winnerIndex]?.accountId ?? null, participants});
     this.recordedMatchId = this.matchId;

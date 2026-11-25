@@ -111,19 +111,25 @@ export function buildSnapshot(
     closestApproach: engine ? engine.getClosestApproach() : null,
     players:
       engine && sessionIds
-        ? engine.players.map((p, i) => ({
-            sessionId: sessionIds[i],
-            name: p.config.name,
-            score: p.score,
-            everScored: p.everScored,
-            targetScore: p.config.targetScore,
-            finishCushionMin: p.config.finishCushionMin,
-            reachedTarget: p.reachedTarget,
-            forfeited: p.forfeited,
-            cueBallId: p.cueBallId,
-            accountId: lobbyPlayers[i]?.accountId,
-            avatarId: lobbyPlayers[i]?.avatarId,
-          }))
+        ? engine.players.map((p, i) => {
+            // Turn order is shuffled once at match start, so engine player
+            // order no longer matches lobbyPlayers' (original join) order --
+            // look the lobby entry up by session id, not by position.
+            const lobby = lobbyPlayers.find((lp) => lp.sessionId === sessionIds[i]);
+            return {
+              sessionId: sessionIds[i],
+              name: p.config.name,
+              score: p.score,
+              everScored: p.everScored,
+              targetScore: p.config.targetScore,
+              finishCushionMin: p.config.finishCushionMin,
+              reachedTarget: p.reachedTarget,
+              forfeited: p.forfeited,
+              cueBallId: p.cueBallId,
+              accountId: lobby?.accountId,
+              avatarId: lobby?.avatarId,
+            };
+          })
         : [],
     balls: engine ? engine.balls.map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y, height: b.height, orientation: b.orientation })) : [],
   };
