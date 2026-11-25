@@ -107,8 +107,8 @@ try {
   assert.equal(savedFour.participants[0].forfeitReason,'cloth-tear');
   assert.equal(savedFour.participants[0].score,-1);
   assert.equal(savedFour.participants[2].forfeitReason,'quit');
-  room.handleMessage('a', {type:'emote', emoteId:'lucky'});
-  room.handleMessage('a', {type:'emote', emoteId:'lucky'});
+  room.handleMessage('a', {type:'emote', emoteId:'good-shot'});
+  room.handleMessage('a', {type:'emote', emoteId:'good-shot'});
   assert.equal(b.messages.filter(m=>m.type==='emote').length, 1);
   store.revoke(token);
   assert.equal(new AccountStore(path).accountForToken(token), null);

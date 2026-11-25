@@ -329,8 +329,7 @@ export class BilliardsRoom {
    * simulate). The first real turn timer must only start once the break has
    * fully stopped -- unchanged from before, just delayed behind the countdown. */
   private beginBreak(): void {
-    this.countdownTimer = null;
-    this.countdownEndAt = null;
+    this.clearCountdown();
     if (this.phase !== 'playing' || !this.engine) return;
     if (this.engine.isOpeningBreak) {
       this.engine.moving = true;

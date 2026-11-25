@@ -38,7 +38,11 @@ const connect = async () => {
    await wait(() => group[i].id && a.snapshot.lobbyPlayers.length===i+1);
   }
   for(const c of group) c.send({type:'ready',ready:true});
-  await wait(() => group.every(c => c.snapshot.phase==='playing' && !c.snapshot.moving));
+  // Match start now holds the break behind a real 5s server-owned countdown
+  // before the first real turn deadline appears -- wait for that deadline
+  // (not just "!moving", which is already true throughout the countdown)
+  // instead of assuming it's instant.
+  await wait(() => group.every(c => c.snapshot.phase==='playing' && c.snapshot.deadlineAt !== null));
   assert.equal(a.snapshot.turnSeconds,30);
   assert.ok(a.snapshot.deadlineAt > a.snapshot.serverNow);
   assert.equal(a.snapshot.players.length,count);
