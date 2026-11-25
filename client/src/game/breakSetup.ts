@@ -22,16 +22,17 @@ export function createFourBallBreak(spec: TableSpec): Ball[] {
   ];
   // Cosmetic only (never scored/fouled). All four still converge on the same
   // jittered target at roughly the same moment, so the scramble reliably
-  // happens -- but the arrival time swings widely (a gentle roll to a hard,
-  // fast break) and each ball gets its own independent random spin instead of
-  // pure roll-without-slip, so the curves off contact and cushions differ
-  // every time. Together that's enough for every opening to look different.
+  // happens -- but each ball gets its OWN independently randomized arrival
+  // time (a gentle roll to a hard, fast break, chosen separately per ball
+  // rather than from one shared arrival time) and its own independent random
+  // spin instead of pure roll-without-slip, so the launch speeds and the
+  // curves off contact and cushions all differ every time.
   const target = v2((Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08);
-  const arrival = 0.32 + Math.random() * 0.5;
   for (const ball of balls) {
     const direction = normalizeTo(target, ball.pos);
     const distance = Math.hypot(target.x - ball.pos.x, target.y - ball.pos.y);
-    const speed = Math.min(MAX_BALL_SPEED, (distance / arrival) * (1 + (Math.random() - 0.5) * 0.04));
+    const arrival = 0.32 + Math.random() * 0.5;
+    const speed = Math.min(MAX_BALL_SPEED, distance / arrival);
     ball.vel = { x: direction.x * speed, y: direction.y * speed };
     const spin = speed / ball.radius;
     ball.angular = {
