@@ -15,6 +15,7 @@ import {
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
 import type { InitialTravelGuide } from '../game/initialTravelGuide';
 import { cueTipPosition, type ContactFrame } from '../game/impactPoint';
+import { createClothTearVisual } from './clothTearVisual';
 
 export const CUE_INDICATOR_LENGTH = 1.42;
 const RAIL_HEIGHT = .045;
@@ -316,34 +317,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   }
   aimGuideContinuation.setEnabled(false);
 
-  // Visual only: a layered cloth split, never part of the physics meshes.
-  const tearMesh = new TransformNode('cloth-tear', scene);
-  const tearMaterial = new StandardMaterial('tear-dark', scene);
-  tearMaterial.diffuseColor = new Color3(.035,.055,.039);
-  tearMaterial.emissiveColor = new Color3(.012,.018,.012);
-  const rimMaterial = new StandardMaterial('tear-edge', scene);
-  rimMaterial.diffuseColor = new Color3(.60,.69,.40);
-  for (const [name, size, y, material] of [
-    ['tear-rim', .19, .002, rimMaterial],
-    ['tear-gap', .15, .003, tearMaterial],
-  ] as const) {
-    const disc = MeshBuilder.CreateDisc(name, {radius:size/2, tessellation:9}, scene);
-    disc.parent = tearMesh; disc.rotation.x = Math.PI/2; disc.rotation.y = .18;
-    disc.position.y = y; disc.scaling.x = 1.8; disc.scaling.y = .42;
-    disc.material = material;
-  }
-  const sparkMaterial = new StandardMaterial('tear-spark-material', scene);
-  sparkMaterial.emissiveColor = new Color3(.95,.75,.31);
-  sparkMaterial.diffuseColor = new Color3(.95,.78,.38);
-  for (let index=0; index<8; index++) {
-    const angle = index * Math.PI/4;
-    const spark = MeshBuilder.CreateBox('tear-spark', {width:.04,height:.003,depth:.006}, scene);
-    spark.parent = tearMesh;
-    spark.position.set(Math.cos(angle)*.13,.008,Math.sin(angle)*.13);
-    spark.rotation.y = -angle;
-    spark.material = sparkMaterial;
-  }
-  tearMesh.setEnabled(false);
+  const tearMesh = createClothTearVisual(scene);
 
   // --- cameras ---
   const topCamera = new ArcRotateCamera('top', TOP_CAMERA_ALPHA, TOP_CAMERA_BETA, spec.width === TABLE_SPECS.fourball.width ? 2.40 : TOP_CAMERA_RADIUS, Vector3.Zero(), scene);
@@ -377,18 +351,6 @@ export function updateInitialGuide(mesh: TransformNode, continuationMesh: Transf
   placeGuideSegment(mesh, guide.start, guide.end);
   if (guide.continuation) placeGuideSegment(continuationMesh, guide.end, guide.continuation);
   else continuationMesh.setEnabled(false);
-}
-
-export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;serial:number} | null, now: number, started: {serial:number;at:number}): void {
-  if (!tear) { root.setEnabled(false); return; }
-  if (started.serial !== tear.serial) { started.serial = tear.serial; started.at = now; }
-  const progress = Math.min(1, (now-started.at)/650);
-  root.setEnabled(true);
-  root.position.set(tear.x, 0, tear.y);
-  const scale = .15 + .85 * (1 - Math.pow(1-progress, 3));
-  root.scaling.set(scale, 1, scale);
-  root.rotation.y = Math.sin(progress * Math.PI * 4) * .12 * (1-progress);
-  for (const mesh of root.getChildMeshes()) if (mesh.name === 'tear-spark') mesh.setEnabled(progress < .9);
 }
 
 export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: HTMLCanvasElement): void {

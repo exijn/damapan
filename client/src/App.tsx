@@ -21,6 +21,8 @@ import { OnlineLobby } from './ui/OnlineLobby';
 import { SetupScreen } from './ui/SetupScreen';
 import { ResultScreen } from './ui/ResultScreen';
 import { PracticeResultScreen } from './ui/PracticeResultScreen';
+import { ClothTearCutscene } from './ui/ClothTearCutscene';
+import type { ClothTear } from './render/clothTearVisual';
 import { practiceApi } from './net/practiceApi';
 import type { ShotInput } from './game/types';
 
@@ -39,6 +41,10 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [showResult, setShowResult] = useState(false);
+  const [tearCutscene, setTearCutscene] = useState<{key:string; tear:ClothTear; started:number} | null>(null);
+  const [tearElapsed, setTearElapsed] = useState(0);
+  const seenTears = useRef(new Set<string>());
+  const practiceGameSerial = useRef(0);
   const configsRef = useRef<{ p0: PlayerConfig } | null>(null);
   const practiceSessionRef = useRef<Promise<string> | null>(null);
   const [practiceError, setPracticeError] = useState<string | null>(null);
@@ -74,10 +80,46 @@ export default function App() {
     const close = window.setTimeout(closeContext, 800);
     return () => {window.clearTimeout(close); closeContext();};
   }, [outcomeKind, outcomeMessage, outcomeMoving]);
+  const currentTear = topMode === 'local' ? engine?.tear : room.snapshot?.tear;
+  const tearKey = currentTear ? topMode === 'local'
+    ? `local:${practiceGameSerial.current}:${currentTear.serial}:${currentTear.x}:${currentTear.y}`
+    : `online:${room.snapshot?.roomId}:${currentTear.serial}:${currentTear.x}:${currentTear.y}` : '';
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowResult(Boolean(resultKey)), resultReason === 'cloth-tear' ? 900 : 0);
-    return () => window.clearTimeout(timer);
+    const snap = room.snapshot;
+    if (!snap || snap.phase !== 'playing' || snap.tear || snap.result) return;
+    const prefix = `online:${snap.roomId}:`;
+    for (const key of seenTears.current) if (key.startsWith(prefix)) seenTears.current.delete(key);
+    for (let index = sessionStorage.length - 1; index >= 0; index--) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith(`damapan:${prefix}`)) sessionStorage.removeItem(key);
+    }
+  }, [room.snapshot?.roomId, room.snapshot?.phase, room.snapshot?.tear, room.snapshot?.result]);
+  useEffect(() => {
+    if (!currentTear || !tearKey || seenTears.current.has(tearKey)) return;
+    seenTears.current.add(tearKey);
+    const storageKey = `damapan:${tearKey}`;
+    if (topMode === 'online' && sessionStorage.getItem(storageKey)) { setShowResult(true); return; }
+    if (topMode === 'online') sessionStorage.setItem(storageKey, 'seen');
+    setShowResult(false);
+    setTearElapsed(0);
+    setTearCutscene({key:tearKey, tear:currentTear, started:performance.now()});
+  }, [currentTear, tearKey, topMode]);
+  useEffect(() => {
+    if (resultReason !== 'cloth-tear') setShowResult(Boolean(resultKey));
   }, [resultKey, resultReason]);
+  useEffect(() => {
+    if (!tearCutscene) return;
+    const finish = () => { setTearCutscene(null); setShowResult(true); };
+    const interval = window.setInterval(() => setTearElapsed(performance.now() - tearCutscene.started), 100);
+    const timeout = window.setTimeout(finish, Math.max(0, 5600 - (performance.now() - tearCutscene.started)));
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code === 'Space' && performance.now() - tearCutscene.started >= 2000) {
+        event.preventDefault(); event.stopImmediatePropagation(); finish();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => { window.clearInterval(interval); window.clearTimeout(timeout); window.removeEventListener('keydown', onKey, true); };
+  }, [tearCutscene]);
   useEffect(() => {
     if (room.snapshot?.phase !== 'playing') return;
     const timer = window.setTimeout(() => setHelpOpen(true), 0);
@@ -101,6 +143,7 @@ export default function App() {
   };
 
   const handleStart = (m: GameMode, p0: PlayerConfig) => {
+    practiceGameSerial.current += 1;
     configsRef.current = { p0 };
     const session = practiceApi.start();
     void session.catch(() => {});
@@ -113,6 +156,7 @@ export default function App() {
 
   const handleRestart = () => {
     if (!configsRef.current) return;
+    practiceGameSerial.current += 1;
     const session = practiceApi.start();
     void session.catch(() => {});
     practiceSessionRef.current = session;
@@ -198,8 +242,9 @@ export default function App() {
     }
     return (
       <div className="game-root">
-        <BabylonCanvas engine={engine} onHudUpdate={setHud} onRestartRequest={handleRestart} onMasseRoll={rollPracticeTear} onShotError={setPracticeError} helpOpen={helpOpen} />
+        <BabylonCanvas engine={engine} onHudUpdate={setHud} onRestartRequest={handleRestart} onMasseRoll={rollPracticeTear} onShotError={setPracticeError} helpOpen={helpOpen} tearFocus={tearCutscene?.tear ?? null} />
         <Hud snap={hud} />
+        {tearCutscene && <ClothTearCutscene elapsed={tearElapsed} onSkip={() => { if (tearElapsed >= 2000) {setTearCutscene(null);setShowResult(true);} }} />}
         {practiceError && <div className="practice-server-error" role="alert">{practiceError}</div>}
         {showResult && engine.practiceResult && <PracticeResultScreen result={engine.practiceResult} onAgain={handleRestart} onHome={() => {setEngine(null);setTopMode('menu');}} />}
         {showResult && engine.result && !engine.practiceResult && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
@@ -252,7 +297,9 @@ export default function App() {
         onShoot={room.shoot}
         onHudUpdate={setHud}
         helpOpen={helpOpen}
+        tearFocus={tearCutscene?.tear ?? null}
       />
+      {tearCutscene && <ClothTearCutscene elapsed={tearElapsed} onSkip={() => { if (tearElapsed >= 2000) {setTearCutscene(null);setShowResult(true);} }} />}
       <Hud snap={hud} emote={visibleEmote && emotePlayerIndex >= 0 ? {
         playerIndex: emotePlayerIndex,
         serial: visibleEmote.serial,

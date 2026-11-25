@@ -1,0 +1,18 @@
+.cloth-cutscene { position:absolute; inset:0; z-index:35; pointer-events:none; color:#fff7df; font-family:inherit; }
+.cloth-cutscene-heading { position:absolute; top:8%; left:50%; transform:translateX(-50%); padding:7px 17px; border-radius:100px; background:rgba(35,27,20,.88); border:1px solid #c7a275; font-weight:800; letter-spacing:.08em; animation:cloth-caption .35s ease-out both; }
+.cloth-owner { position:absolute; right:3%; bottom:5%; width:94px; height:170px; transform-origin:bottom right; animation:cloth-owner-enter 1.4s cubic-bezier(.2,.8,.25,1) both; filter:drop-shadow(0 6px 10px #0009); }
+.cloth-owner-head { position:absolute; left:21px; top:5px; width:59px; height:62px; border-radius:48% 48% 46% 46%; background:#d89b72; border:3px solid #623c2c; }
+.cloth-owner-head::before { content:''; position:absolute; left:-6px; top:-12px; width:68px; height:25px; border-radius:50% 50% 18% 18%; background:#332822; transform:rotate(-5deg); }
+.cloth-owner-eye { position:absolute; left:20px; top:31px; width:4px; height:4px; border-radius:50%; background:#32241f; box-shadow:20px 0 #32241f; }
+.cloth-owner-smile { position:absolute; left:22px; top:42px; width:21px; height:8px; border-bottom:2px solid #5b3228; border-radius:0 0 50% 50%; }
+.cloth-owner-body { position:absolute; left:10px; top:69px; width:79px; height:97px; border-radius:24px 24px 9px 9px; background:#795034; border:3px solid #422d25; }
+.cloth-owner-body::before { content:''; position:absolute; left:27px; top:0; width:22px; height:65px; background:#e6c6a3; clip-path:polygon(0 0,100% 0,72% 100%,28% 100%); }
+.cloth-owner-arm { position:absolute; left:-37px; top:17px; width:47px; height:17px; border-radius:12px; background:#795034; border:3px solid #422d25; transform:rotate(-25deg); transform-origin:right center; animation:cloth-point 1s 1.2s ease-in-out both; }
+.cloth-owner-arm::before { content:''; position:absolute; left:-13px; top:2px; width:19px; height:9px; border-radius:8px; background:#d89b72; }
+.cloth-owner-speech { position:absolute; right:calc(3% + 100px); bottom:13%; max-width:min(260px,52vw); padding:12px 15px; border:2px solid #9c7350; border-radius:15px 15px 4px 15px; background:#fff5dc; color:#382822; font-weight:750; line-height:1.45; box-shadow:0 6px 14px #0006; animation:cloth-caption .4s 1.6s ease-out both; }
+.cloth-cutscene-skip { position:absolute; right:20px; top:20px; pointer-events:auto; color:#fff7df; background:#352a23e8; border:1px solid #c7a275; border-radius:8px; padding:9px 13px; cursor:pointer; }
+.cloth-cutscene-skip kbd { margin-left:6px; font-size:.8em; opacity:.75; }
+@keyframes cloth-owner-enter { from {transform:translateX(130%) rotate(8deg)} to {transform:translateX(0) rotate(0)} }
+@keyframes cloth-point { from {transform:rotate(28deg)} to {transform:rotate(-25deg)} }
+@keyframes cloth-caption { from {opacity:0; transform:translateY(8px)} to {opacity:1; transform:translateY(0)} }
+@media (max-width:600px) { .cloth-owner {transform:scale(.72); right:1%; bottom:2%;} .cloth-owner-speech {right:20%; bottom:7%; font-size:12px; max-width:51vw;} }

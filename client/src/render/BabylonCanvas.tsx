@@ -6,8 +6,10 @@ import { TABLE_SPECS } from '../game/tableSpec';
 import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGuide';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotInput, ShotOutcome } from '../game/types';
-import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
+import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide } from './sceneSetup';
 import { angleToNearestRed } from '../game/nearestTarget';
+import { updateTearVisual, type ClothTear } from './clothTearVisual';
+import { focusClothTear } from './clothTearCamera';
 
 export type CameraMode = 'top' | 'behind';
 
@@ -49,12 +51,15 @@ interface Props {
   onMasseRoll: (input: ShotInput, shotId: string) => Promise<boolean>;
   onShotError: (message: string | null) => void;
   helpOpen: boolean;
+  tearFocus: ClothTear | null;
 }
 
-export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRoll, onShotError, helpOpen }: Props) {
+export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRoll, onShotError, helpOpen, tearFocus }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const helpOpenRef = useRef(helpOpen);
+  const tearFocusRef = useRef(tearFocus);
   useEffect(() => { helpOpenRef.current = helpOpen; }, [helpOpen]);
+  useEffect(() => { tearFocusRef.current = tearFocus; }, [tearFocus]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -75,8 +80,10 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     let activeCueBallId: string | null = null;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
+    let normalCameraRadius = topCamera.radius;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (tearFocusRef.current) { e.preventDefault(); return; }
       const action = controls.keyDown(e, helpOpenRef.current);
       if (action === 'shoot') {
         if (pendingShot?.error) { void requestTear(pendingShot); return; }
@@ -92,7 +99,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         cameraMode = cameraMode === 'top' ? 'behind' : 'top';
         scene.activeCamera = cameraMode === 'top' ? topCamera : behindCamera;
       }
-      if (action === 'restart') onRestartRequest();
+      if (action === 'restart' && !tearFocusRef.current) onRestartRequest();
     };
     const requestTear = async (shot: NonNullable<typeof pendingShot>) => {
       shot.error = false;
@@ -123,7 +130,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       const dt = babylonEngine.getDeltaTime() / 1000;
       if (breakCountdown > 0) breakCountdown = Math.max(0, breakCountdown - dt);
 
-      if (!GameControls.ownsFocus(helpOpenRef.current)) controls.clear();
+      if (!GameControls.ownsFocus(helpOpenRef.current) || tearFocusRef.current) controls.clear();
       const nextCueBallId = engine.getCurrentPlayer().cueBallId;
       if (activeCueBallId !== nextCueBallId && engine.canShoot()) {
         const cue = engine.getBall(nextCueBallId);
@@ -137,7 +144,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         engine.shoot(pendingShot.input, pendingShot.tear);
         pendingShot = null;
       }
-      controls.tick(GameControls.ownsFocus(helpOpenRef.current) && engine.canShoot() && !pendingShot);
+      controls.tick(GameControls.ownsFocus(helpOpenRef.current) && engine.canShoot() && !pendingShot && !tearFocusRef.current);
       controls.discard();
       if (!engine.canShoot() && cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
 
@@ -158,6 +165,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         if (mesh) { mesh.position.set(ball.pos.x, ball.radius + ball.height, ball.pos.y); mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
       updateTearVisual(tearMesh, engine.tear, performance.now(), tearStarted);
+      focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, dt);
 
       const currentPlayer = engine.getCurrentPlayer();
       const cueBall = engine.getBall(currentPlayer.cueBallId);
@@ -172,7 +180,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       ) : null);
 
       // cue indicator
-      if (engine.canShoot()) {
+      if (engine.canShoot() && !tearFocusRef.current) {
         cueIndicator.setEnabled(true);
         const progress = pendingShot && Number.isFinite(pendingShot.at) ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
         const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : 0;
@@ -217,7 +225,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       scene.render();
     });
 
-    const onResize = () => { babylonEngine.resize(); fitTopCamera(topCamera, spec, canvas); };
+    const onResize = () => { babylonEngine.resize(); fitTopCamera(topCamera, spec, canvas); normalCameraRadius = topCamera.radius; };
     window.addEventListener('resize', onResize);
 
     return () => {

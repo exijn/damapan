@@ -7,8 +7,10 @@ import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGu
 import type { ShotInput } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
 import type { CameraMode, HudSnapshot } from './BabylonCanvas';
-import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
+import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide } from './sceneSetup';
 import { angleToNearestRed } from '../game/nearestTarget';
+import { updateTearVisual, type ClothTear } from './clothTearVisual';
+import { focusClothTear } from './clothTearCamera';
 
 interface Props {
   snapshot: RoomSnapshot;
@@ -16,12 +18,15 @@ interface Props {
   onShoot: (input: ShotInput) => void;
   onHudUpdate: (snap: HudSnapshot) => void;
   helpOpen: boolean;
+  tearFocus: ClothTear | null;
 }
 
-export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHudUpdate, helpOpen }: Props) {
+export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHudUpdate, helpOpen, tearFocus }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const helpOpenRef = useRef(helpOpen);
+  const tearFocusRef = useRef(tearFocus);
   useEffect(() => { helpOpenRef.current = helpOpen; }, [helpOpen]);
+  useEffect(() => { tearFocusRef.current = tearFocus; }, [tearFocus]);
   const snapshotRef = useRef(snapshot);
   const snapshotReceivedAt = useRef(0);
   useEffect(() => { snapshotRef.current = snapshot; snapshotReceivedAt.current = Date.now(); }, [snapshot]);
@@ -45,13 +50,15 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     let previousTurnSessionId = snapshot.turnSessionId;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
+    let normalCameraRadius = topCamera.radius;
 
     const isMyTurn = () => {
       const s = snapshotRef.current;
-      return s.phase === 'playing' && !s.moving && s.turnSessionId === mySessionId;
+      return !tearFocusRef.current && s.phase === 'playing' && !s.moving && s.turnSessionId === mySessionId;
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (tearFocusRef.current) { e.preventDefault(); return; }
       const action = controls.keyDown(e, helpOpenRef.current);
       if (action === 'shoot') {
         if (isMyTurn() && !pendingShot) { pendingShot = { at: performance.now(), ...controls.shotInput() }; cameraMode = 'top'; scene.activeCamera = topCamera; }
@@ -91,6 +98,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         if (mesh) { mesh.position.set(ball.x, spec.ballRadius + (ball.height ?? 0), ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
       updateTearVisual(tearMesh, snap.tear, performance.now(), tearStarted);
+      focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, babylonEngine.getDeltaTime() / 1000);
 
       const myCueBallId = snap.players.find((p) => p.sessionId === mySessionId)?.cueBallId;
       const activeCueBallId = snap.players[snap.turnIndex]?.cueBallId;
@@ -151,7 +159,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       scene.render();
     });
 
-    const onResize = () => { babylonEngine.resize(); fitTopCamera(topCamera, spec, canvas); };
+    const onResize = () => { babylonEngine.resize(); fitTopCamera(topCamera, spec, canvas); normalCameraRadius = topCamera.radius; };
     window.addEventListener('resize', onResize);
 
     return () => {
