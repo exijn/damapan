@@ -81,6 +81,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
     let normalCameraRadius = topCamera.radius;
+    let restoringTearCamera = false;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (tearFocusRef.current) { e.preventDefault(); return; }
@@ -165,7 +166,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         if (mesh) { mesh.position.set(ball.pos.x, ball.radius + ball.height, ball.pos.y); mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
       updateTearVisual(tearMesh, engine.tear, performance.now(), tearStarted);
-      focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, dt);
+      restoringTearCamera = focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, dt, restoringTearCamera);
 
       const currentPlayer = engine.getCurrentPlayer();
       const cueBall = engine.getBall(currentPlayer.cueBallId);

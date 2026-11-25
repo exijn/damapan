@@ -51,6 +51,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
     let normalCameraRadius = topCamera.radius;
+    let restoringTearCamera = false;
 
     const isMyTurn = () => {
       const s = snapshotRef.current;
@@ -98,7 +99,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         if (mesh) { mesh.position.set(ball.x, spec.ballRadius + (ball.height ?? 0), ball.y); if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation); }
       }
       updateTearVisual(tearMesh, snap.tear, performance.now(), tearStarted);
-      focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, babylonEngine.getDeltaTime() / 1000);
+      restoringTearCamera = focusClothTear(topCamera, tearFocusRef.current, normalCameraRadius, babylonEngine.getDeltaTime() / 1000, restoringTearCamera);
 
       const myCueBallId = snap.players.find((p) => p.sessionId === mySessionId)?.cueBallId;
       const activeCueBallId = snap.players[snap.turnIndex]?.cueBallId;
