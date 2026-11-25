@@ -99,8 +99,10 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         if (mesh) {
           mesh.position.set(ball.x, spec.ballRadius + (ball.height ?? 0), ball.y);
           if (ball.orientation) mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation);
-          const tear = tearFocusRef.current;
-          mesh.setEnabled(!tear || Math.hypot(ball.x - tear.x, ball.y - tear.y) > spec.ballRadius * 1.2);
+          // The ball that caused the tear stays put and visible -- it sits
+          // exactly over the puncture, which is what hides it during the
+          // close-up cutscene. Hiding the ball here would expose the tear.
+          mesh.setEnabled(true);
         }
       }
       updateTearVisual(tearMesh, snap.tear, performance.now(), tearStarted);

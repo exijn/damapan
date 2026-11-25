@@ -166,8 +166,10 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         if (mesh) {
           mesh.position.set(ball.pos.x, ball.radius + ball.height, ball.pos.y);
           mesh.rotationQuaternion = Quaternion.FromArray(ball.orientation);
-          const tear = tearFocusRef.current;
-          mesh.setEnabled(!tear || Math.hypot(ball.pos.x - tear.x, ball.pos.y - tear.y) > ball.radius * 1.2);
+          // The ball that caused the tear stays put and visible -- it sits
+          // exactly over the puncture, which is what hides it during the
+          // close-up cutscene. Hiding the ball here would expose the tear.
+          mesh.setEnabled(true);
         }
       }
       updateTearVisual(tearMesh, engine.tear, performance.now(), tearStarted);
