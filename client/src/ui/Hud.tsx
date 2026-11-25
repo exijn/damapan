@@ -10,7 +10,7 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
     left: `${marker.left}%`,
     top: `${marker.top}%`,
   };
-  const cueCircleCx = snap.aimHint ? 80 - snap.aimHint.offset * 62 : 80;
+  const cueCircleCx = snap.aimHint ? 80 + snap.aimHint.offset * 62 : 80;
   const cueSpinX = cueCircleCx + (marker.left - 50) / 100 * 62;
   const cueSpinY = 49 + (marker.top - 50) / 100 * 62;
 

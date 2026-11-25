@@ -19,9 +19,9 @@ export function cueTipPosition(x: number, z: number, angle: number, top: number,
   const point = impactPoint(top, side, radius);
   const forwardX = Math.cos(angle), forwardZ = Math.sin(angle);
   return {
-    x: x - forwardX * point.depth - forwardZ * point.lateral,
+    x: x - forwardX * point.depth + forwardZ * point.lateral,
     y: radius + point.vertical,
-    z: z - forwardZ * point.depth + forwardX * point.lateral,
+    z: z - forwardZ * point.depth - forwardX * point.lateral,
     ...point,
   };
 }

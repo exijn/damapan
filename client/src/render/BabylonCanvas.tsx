@@ -7,6 +7,7 @@ import { canShowInitialGuide, initialTravelGuide } from '../game/initialTravelGu
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotInput, ShotOutcome } from '../game/types';
 import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
+import { angleToNearestRed } from '../game/nearestTarget';
 
 export type CameraMode = 'top' | 'behind';
 
@@ -119,7 +120,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       const nextCueBallId = engine.getCurrentPlayer().cueBallId;
       if (activeCueBallId !== nextCueBallId && engine.canShoot()) {
         const cue = engine.getBall(nextCueBallId);
-        controls.aimAngle = Math.atan2(-cue.pos.y, -cue.pos.x);
+        controls.aimAngle = angleToNearestRed({x: cue.pos.x, y: cue.pos.y}, engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})));
         activeCueBallId = nextCueBallId;
         controls.clear();
         cameraMode = 'top'; scene.activeCamera = topCamera;

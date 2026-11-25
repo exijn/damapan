@@ -36,9 +36,9 @@ export const TOP_CAMERA_RADIUS = 2.65;
 
 // how far behind/above the cue ball the camera sits, and how far down the
 // aim line it looks — kept modest so it rarely ends up outside the rails
-const BEHIND_DISTANCE = 1.65;
-const BEHIND_HEIGHT = 1.42;
-const LOOK_AHEAD_DISTANCE = 0.45;
+const BEHIND_DISTANCE = 0.6;
+const BEHIND_HEIGHT = 0.42;
+const LOOK_AHEAD_DISTANCE = 0.35;
 const LOOK_AHEAD_HEIGHT = 0.02;
 
 export interface TableScene {

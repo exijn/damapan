@@ -8,6 +8,7 @@ import type { ShotInput } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
 import type { CameraMode, HudSnapshot } from './BabylonCanvas';
 import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide, updateTearVisual } from './sceneSetup';
+import { angleToNearestRed } from '../game/nearestTarget';
 
 interface Props {
   snapshot: RoomSnapshot;
@@ -40,7 +41,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     let cameraMode: CameraMode = 'top';
 
     const controls = new GameControls();
-    let initialAimSet = false;
+    let lastAimedTurnSessionId: string | null = null;
     let previousTurnSessionId = snapshot.turnSessionId;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
@@ -73,10 +74,10 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         if (cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
       }
 
-      if (!initialAimSet && !snap.moving && snap.balls.length) {
+      if (isMyTurn() && snap.turnSessionId !== lastAimedTurnSessionId && snap.balls.length) {
         const cueId = snap.players[snap.turnIndex]?.cueBallId;
         const cue = snap.balls.find(ball => ball.id === cueId);
-        if (cue) { controls.aimAngle = Math.atan2(-cue.y, -cue.x); initialAimSet = true; }
+        if (cue) { controls.aimAngle = angleToNearestRed(cue, snap.balls); lastAimedTurnSessionId = snap.turnSessionId; }
       }
 
       if (!GameControls.ownsFocus(helpOpenRef.current)) { controls.clear(); pendingShot = null; }

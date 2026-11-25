@@ -36,7 +36,7 @@ for (const spec of Object.values(TABLE_SPECS)) for (const gap of [0,.005,.01,.02
     const rawTop=top*r*.76,rawSide=side*r*.76, fit=Math.min(1,r*.82/Math.hypot(rawTop,rawSide));
     const contactTop=rawTop*fit,contactSide=rawSide*fit;
     const depth=Math.sqrt(r*r-contactTop*contactTop-contactSide*contactSide);
-    const expected=new Vector3(x-Math.cos(angle)*depth-Math.sin(angle)*contactSide,r+contactTop,z-Math.sin(angle)*depth+Math.cos(angle)*contactSide);
+    const expected=new Vector3(x-Math.cos(angle)*depth+Math.sin(angle)*contactSide,r+contactTop,z-Math.sin(angle)*depth-Math.cos(angle)*contactSide);
     const actual=Vector3.TransformCoordinates(new Vector3(0,-CUE_INDICATOR_LENGTH/2,0),pose);
     assert.ok(actual.subtract(expected).length()<1e-5,'cue tip must stay at selected impact point');
     if (shotElevation) assert.ok(Math.abs(cue.rotation.z-(Math.PI/2-shotElevation))<1e-6,'massé angle stays fixed');
