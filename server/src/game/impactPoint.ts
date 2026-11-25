@@ -1,9 +1,12 @@
+import { TIP_OFFSET_CLAMP_FRACTION } from './constants';
+
 export type ContactFrame = 'normal' | 'masse';
-export const CONTACT_OFFSET_FRACTION = .76;
-const CONTACT_LIMIT_FRACTION = .82;
+export const CONTACT_OFFSET_FRACTION = TIP_OFFSET_CLAMP_FRACTION;
+const CONTACT_LIMIT_FRACTION = TIP_OFFSET_CLAMP_FRACTION;
 
 /** Normal shot: vertical is world up; lateral is the shooter's right when
- * looking along (cos aim, sin aim). Neither axis follows the camera. */
+ * looking along (cos aim, sin aim). Neither axis follows the camera.
+ * The dial's full deflection (+-1) reaches the 0.7R tip-offset clamp. */
 export function impactPoint(top: number, side: number, radius: number) {
   const rawTop = top * radius * CONTACT_OFFSET_FRACTION;
   const rawSide = side * radius * CONTACT_OFFSET_FRACTION;

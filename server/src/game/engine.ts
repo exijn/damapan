@@ -1,7 +1,8 @@
 import { createFourBallBreak, generateBreakPositions } from './breakSetup';
-import { JUMP_LAUNCH_SPEED, MAX_SHOT_SPEED, MAX_SHOT_SIM_SECONDS } from './constants';
+import { JUMP_LAUNCH_SPEED, MAX_SHOT_SIM_SECONDS } from './constants';
+import { cueStrikeSpeed, elevationSpinFactor } from './cueStrike';
 import { createBall, forceSettle, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
-import { impactPoint, tableImpactPoint, CONTACT_OFFSET_FRACTION } from './impactPoint';
+import { impactPoint, tableImpactPoint } from './impactPoint';
 import { TABLE_SPECS } from './tableSpec';
 import { evaluateFourBallShot, evaluateThreeCushionShot } from './rules';
 import type { GameMode, MatchResult, PlayerConfig, PlayerRuntime, PracticeResult, ShotInput, ShotOutcome } from './types';
@@ -47,7 +48,7 @@ export class BilliardsEngine {
     } else {
       const spec = TABLE_SPECS.threecushion;
       const [posA, posB] = generateBreakPositions(spec);
-      this.balls = [createBall(WHITE, posA, spec.ballRadius), createBall(YELLOW, posB, spec.ballRadius), createBall(RED1, {x:0,y:0}, spec.ballRadius)];
+      this.balls = [createBall(WHITE, posA, spec.ballRadius, spec.ballMass), createBall(YELLOW, posB, spec.ballRadius, spec.ballMass), createBall(RED1, {x:0,y:0}, spec.ballRadius, spec.ballMass)];
     }
     this.opening = this.mode === 'fourball';
     this.events = [];
@@ -143,36 +144,43 @@ export class BilliardsEngine {
       else this.forfeitPlayer(this.turnIndex, 'cloth-tear');
       return true;
     }
-    const dir = fromAngle(input.angleRad);
-    const speed = Math.max(0.05, Math.min(1, input.power)) * MAX_SHOT_SPEED;
     const elevation = input.mode === 'masse' ? 75 * Math.PI / 180 : 0;
     const spinTop = Math.max(-1, Math.min(1, input.spinTop));
     const spinSide = Math.max(-1, Math.min(1, input.spinSide));
-    cue.vel = scale(dir, speed * Math.cos(elevation));
+    const spinAxisFactor = elevationSpinFactor(elevation);
     if (input.mode === 'masse') {
       const point = tableImpactPoint(spinTop, spinSide, cue.radius);
+      const strike = cueStrikeSpeed(input.power, point.z, point.x, cue.radius, cue.mass);
+      const dir = fromAngle(input.angleRad);
       // Delta from a top-center hit: I = 2/5 mr² and Δω = (r × J)/I.
       // The horizontal axes are fixed to the table; the cue's aim determines J.
-      const horizontal = speed * Math.cos(elevation);
-      const downward = -speed * Math.sin(elevation);
+      const horizontal = strike.ballSpeed * Math.cos(elevation);
+      const downward = -strike.ballSpeed * Math.sin(elevation);
       const heightDelta = point.y - cue.radius;
       const torque = 2.5 / (cue.radius * cue.radius);
-      const baseRoll = speed / cue.radius * (1 - elevation * .5);
       cue.angular = {
-        x: dir.y * baseRoll + torque * (heightDelta * horizontal * dir.y - point.z * downward),
-        y: torque * (point.z * horizontal * dir.x - point.x * horizontal * dir.y),
-        z: -dir.x * baseRoll + torque * (point.x * downward - heightDelta * horizontal * dir.x),
+        x: torque * (heightDelta * horizontal * dir.y - point.z * downward),
+        y: spinAxisFactor * torque * (point.z * horizontal * dir.x - point.x * horizontal * dir.y),
+        z: torque * (point.x * downward - heightDelta * horizontal * dir.x),
       };
+      cue.vel = scale(dir, horizontal);
     } else {
       const point = impactPoint(spinTop, spinSide, cue.radius);
-      // Apply the marker's clipped contact offset, not the unclipped inputs.
-      // The verified cue-relative sign gives positive yaw for a right-side hit.
-      const rollRatio = 1 + 2.5 * point.vertical / cue.radius;
+      const strike = cueStrikeSpeed(input.power, point.vertical, point.lateral, cue.radius, cue.mass);
+      // Squirt bends the cue ball's actual path off the aim line, opposite
+      // the side spin it imparts (Alciatore's end-mass model). squirtAngle
+      // already carries the lateral offset's sign.
+      const dir = fromAngle(input.angleRad - strike.squirtAngle);
+      // r x J / I with the verified cue-relative tip-coordinate sign (a
+      // right-side hit gives positive yaw); a center hit (vertical=lateral=0)
+      // carries zero spin, as real impact dynamics require.
+      const spinCoeff = 2.5 * strike.ballSpeed / (cue.radius * cue.radius) * spinAxisFactor;
       cue.angular = {
-        x: dir.y * speed / cue.radius * rollRatio,
-        y: point.lateral / (cue.radius * CONTACT_OFFSET_FRACTION) * speed / cue.radius * .45,
-        z: -dir.x * speed / cue.radius * rollRatio,
+        x: dir.y * spinCoeff * point.vertical,
+        y: spinCoeff * point.lateral,
+        z: -dir.x * spinCoeff * point.vertical,
       };
+      cue.vel = scale(dir, strike.ballSpeed);
     }
     cue.state = 'sliding';
     cue.spin = { top: spinTop, side: spinSide };

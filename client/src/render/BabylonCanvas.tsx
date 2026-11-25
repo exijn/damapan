@@ -151,7 +151,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
 
       // fixed-step physics
       if (breakCountdown <= 0) {
-        physicsAccumulator += dt;
+        physicsAccumulator += Math.min(dt, 0.1);
         let stepsThisFrame = 0;
         while (physicsAccumulator >= PHYSICS_SUBSTEP && stepsThisFrame < 12) {
           engine.step(PHYSICS_SUBSTEP);
