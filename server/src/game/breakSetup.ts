@@ -1,4 +1,4 @@
-import { GRAVITY, MAX_HEADLESS_STEPS, PHYSICS_DT, ROLLING_FRICTION_MU } from './constants';
+import { MAX_HEADLESS_STEPS, MAX_SHOT_SPEED, PHYSICS_DT } from './constants';
 import { createBall, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
 import { ballBounds, type TableSpec } from './tableSpec';
 import { v2, type Vec2 } from './vec2';
@@ -20,15 +20,26 @@ export function createFourBallBreak(spec: TableSpec): Ball[] {
     createBall('yellow', opposite, spec.ballRadius),
     createBall('red2', v2(opposite.x - 0.10, opposite.y - 0.04), spec.ballRadius),
   ];
+  // Cosmetic only (never scored/fouled). All four still converge on the same
+  // jittered target at roughly the same moment, so the scramble reliably
+  // happens -- but the arrival time swings widely (a gentle roll to a hard,
+  // fast break) and each ball gets its own independent random spin instead of
+  // pure roll-without-slip, so the curves off contact and cushions differ
+  // every time. Together that's enough for every opening to look different.
   const target = v2((Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08);
-  const arrival = 0.70 + (Math.random() - 0.5) * 0.08;
+  const arrival = 0.32 + Math.random() * 0.5;
   for (const ball of balls) {
     const direction = normalizeTo(target, ball.pos);
     const distance = Math.hypot(target.x - ball.pos.x, target.y - ball.pos.y);
-    const speed = (distance / arrival + ROLLING_FRICTION_MU * GRAVITY * arrival / 2) * (1 + (Math.random() - 0.5) * 0.025);
+    const speed = Math.min(MAX_SHOT_SPEED, (distance / arrival) * (1 + (Math.random() - 0.5) * 0.04));
     ball.vel = { x: direction.x * speed, y: direction.y * speed };
-    ball.angular = { x: -ball.vel.y / ball.radius, y: 0, z: ball.vel.x / ball.radius };
-    ball.state = 'rolling';
+    const spin = speed / ball.radius;
+    ball.angular = {
+      x: -direction.y * spin * (0.85 + Math.random() * 0.3),
+      y: (Math.random() - 0.5) * spin * 0.15,
+      z: direction.x * spin * (0.85 + Math.random() * 0.3),
+    };
+    ball.state = 'sliding';
   }
   return balls;
 }

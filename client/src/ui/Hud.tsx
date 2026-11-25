@@ -18,6 +18,12 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
 
   return (
     <div className="hud">
+      {snap.breakCountdown !== null && (
+        <div className="break-countdown-overlay" role="status" aria-live="polite">
+          <div key={snap.breakCountdown} className="break-countdown-number">{snap.breakCountdown}</div>
+          <div className="break-countdown-caption">조작법을 확인하세요 · 곧 초구가 시작됩니다</div>
+        </div>
+      )}
       <div className="hud-upper">
         <div className="hud-top">
           <div className="scoreboard">

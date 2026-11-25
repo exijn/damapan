@@ -11,6 +11,8 @@ import { angleToNearestRed } from '../game/nearestTarget';
 
 export type CameraMode = 'top' | 'behind';
 
+const BREAK_COUNTDOWN_SECONDS = 5;
+
 export interface HudSnapshot {
   aimHint: ContactHint | null;
   cueBallIds: string[];
@@ -37,6 +39,7 @@ export interface HudSnapshot {
   moving: boolean;
   winnerName: string | null;
   lastOutcome: ShotOutcome | null;
+  breakCountdown: number | null;
 }
 
 interface Props {
@@ -112,9 +115,13 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
 
     const PHYSICS_SUBSTEP = 1 / 240;
     let physicsAccumulator = 0;
+    // Four-ball's opening roll starts paused for a few seconds so a player who
+    // just entered has a moment to read the controls help before it fires.
+    let breakCountdown = engine.mode === 'fourball' && engine.isOpeningBreak ? BREAK_COUNTDOWN_SECONDS : 0;
 
     babylonEngine.runRenderLoop(() => {
       const dt = babylonEngine.getDeltaTime() / 1000;
+      if (breakCountdown > 0) breakCountdown = Math.max(0, breakCountdown - dt);
 
       if (!GameControls.ownsFocus(helpOpenRef.current)) controls.clear();
       const nextCueBallId = engine.getCurrentPlayer().cueBallId;
@@ -135,12 +142,14 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       if (!engine.canShoot() && cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
 
       // fixed-step physics
-      physicsAccumulator += dt;
-      let stepsThisFrame = 0;
-      while (physicsAccumulator >= PHYSICS_SUBSTEP && stepsThisFrame < 12) {
-        engine.step(PHYSICS_SUBSTEP);
-        physicsAccumulator -= PHYSICS_SUBSTEP;
-        stepsThisFrame += 1;
+      if (breakCountdown <= 0) {
+        physicsAccumulator += dt;
+        let stepsThisFrame = 0;
+        while (physicsAccumulator >= PHYSICS_SUBSTEP && stepsThisFrame < 12) {
+          engine.step(PHYSICS_SUBSTEP);
+          physicsAccumulator -= PHYSICS_SUBSTEP;
+          stepsThisFrame += 1;
+        }
       }
 
       // sync meshes
@@ -202,6 +211,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         moving: engine.moving,
         winnerName: engine.winnerIndex !== null ? engine.players[engine.winnerIndex].config.name : null,
         lastOutcome: engine.lastOutcome,
+        breakCountdown: breakCountdown > 0 ? Math.ceil(breakCountdown) : null,
       });
 
       scene.render();

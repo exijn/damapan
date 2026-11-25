@@ -145,6 +145,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         moving: snap.moving,
         winnerName: snap.winnerIndex !== null ? (snap.players[snap.winnerIndex]?.name ?? null) : null,
         lastOutcome: snap.lastOutcome,
+        breakCountdown: null,
       });
 
       scene.render();

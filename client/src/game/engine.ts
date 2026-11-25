@@ -54,6 +54,11 @@ export class BilliardsEngine {
     this.elapsed = 0;
   }
 
+  /** True while the four-ball opening roll is still in flight (before the first real turn). */
+  get isOpeningBreak(): boolean {
+    return this.opening;
+  }
+
   getCurrentPlayer(): PlayerRuntime {
     return this.players[this.turnIndex];
   }
