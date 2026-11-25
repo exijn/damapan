@@ -13,7 +13,7 @@ import {
   Vector3,
 } from '@babylonjs/core';
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
-import type { InitialTravelGuide } from '../game/initialTravelGuide';
+import type { AimPreview } from '../game/aimPreview';
 import { cueTipPosition, type ContactFrame } from '../game/impactPoint';
 import { createClothTearVisual } from './clothTearVisual';
 
@@ -57,6 +57,7 @@ export interface TableScene {
   cueIndicator: TransformNode;
   aimGuide: TransformNode;
   aimGuideContinuation: TransformNode;
+  objectBallGuide: TransformNode;
   tearMesh: TransformNode;
   topCamera: ArcRotateCamera;
   behindCamera: UniversalCamera;
@@ -317,6 +318,20 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   }
   aimGuideContinuation.setEnabled(false);
 
+  // Faded hint for the OBJECT ball's direction right after a simulated first
+  // contact -- a single centerline (not the two-track corridor) since it's a
+  // secondary, shorter-lived hint than the cue ball's own path.
+  const objectBallGuide = new TransformNode('object-ball-direction-hint', scene);
+  const objectBallMaterial = new StandardMaterial('object-ball-guide-material', scene);
+  objectBallMaterial.emissiveColor = new Color3(.95, .72, .4);
+  objectBallMaterial.disableLighting = true;
+  objectBallMaterial.alpha = .4;
+  const objectBallStrip = MeshBuilder.CreateBox('object-ball-guide-strip', {width: 1, height: .0007, depth: .006}, scene);
+  objectBallStrip.material = objectBallMaterial;
+  objectBallStrip.isPickable = false;
+  objectBallStrip.parent = objectBallGuide;
+  objectBallGuide.setEnabled(false);
+
   const tearMesh = createClothTearVisual(scene);
 
   // --- cameras ---
@@ -338,7 +353,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
 
   scene.activeCamera = topCamera;
 
-  return { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, tearMesh, topCamera, behindCamera };
+  return { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, objectBallGuide, tearMesh, topCamera, behindCamera };
 }
 
 function placeGuideSegment(mesh: TransformNode, from: { x: number; y: number }, to: { x: number; y: number }): void {
@@ -349,11 +364,13 @@ function placeGuideSegment(mesh: TransformNode, from: { x: number; y: number }, 
   mesh.scaling.x = Math.hypot(dx, dz);
 }
 
-export function updateInitialGuide(mesh: TransformNode, continuationMesh: TransformNode, guide: InitialTravelGuide | null): void {
-  if (!guide) { mesh.setEnabled(false); continuationMesh.setEnabled(false); return; }
+export function updateInitialGuide(mesh: TransformNode, continuationMesh: TransformNode, objectBallMesh: TransformNode, guide: AimPreview | null): void {
+  if (!guide) { mesh.setEnabled(false); continuationMesh.setEnabled(false); objectBallMesh.setEnabled(false); return; }
   placeGuideSegment(mesh, guide.start, guide.end);
-  if (guide.continuation) placeGuideSegment(continuationMesh, guide.end, guide.continuation);
+  if (guide.cueContinuation) placeGuideSegment(continuationMesh, guide.end, guide.cueContinuation);
   else continuationMesh.setEnabled(false);
+  if (guide.objectBallContinuation) placeGuideSegment(objectBallMesh, guide.objectBallContinuation.start, guide.objectBallContinuation.end);
+  else objectBallMesh.setEnabled(false);
 }
 
 export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: HTMLCanvasElement): void {

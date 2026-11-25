@@ -13,6 +13,57 @@ const YELLOW = 'yellow';
 const RED1 = 'red1';
 const RED2 = 'red2';
 
+/** Everything `shoot()` does to launch the cue ball, pulled out standalone so
+ * the aim-preview simulation (client-only) can run the exact same shot
+ * creation -- same squirt, same spin formulas, same constants -- instead of
+ * a separate approximation that could drift from the real shot. */
+export function strikeCueBall(cue: Ball, input: ShotInput): void {
+  const elevation = input.mode === 'masse' ? 75 * Math.PI / 180 : 0;
+  const spinTop = Math.max(-1, Math.min(1, input.spinTop));
+  const spinSide = Math.max(-1, Math.min(1, input.spinSide));
+  const spinAxisFactor = elevationSpinFactor(elevation);
+  if (input.mode === 'masse') {
+    const point = tableImpactPoint(spinTop, spinSide, cue.radius);
+    const strike = cueStrikeSpeed(input.power, point.z, point.x, cue.radius, cue.mass);
+    const dir = fromAngle(input.angleRad);
+    // Delta from a top-center hit: I = 2/5 mr² and Δω = (r × J)/I.
+    // The horizontal axes are fixed to the table; the cue's aim determines J.
+    const horizontal = strike.ballSpeed * Math.cos(elevation);
+    const downward = -strike.ballSpeed * Math.sin(elevation);
+    const heightDelta = point.y - cue.radius;
+    const torque = 2.5 / (cue.radius * cue.radius);
+    cue.angular = {
+      x: torque * (heightDelta * horizontal * dir.y - point.z * downward),
+      y: spinAxisFactor * torque * (point.z * horizontal * dir.x - point.x * horizontal * dir.y),
+      z: torque * (point.x * downward - heightDelta * horizontal * dir.x),
+    };
+    cue.vel = scale(dir, horizontal);
+  } else {
+    const point = impactPoint(spinTop, spinSide, cue.radius);
+    const strike = cueStrikeSpeed(input.power, point.vertical, point.lateral, cue.radius, cue.mass);
+    // Squirt bends the cue ball's actual path off the aim line, opposite
+    // the side spin it imparts (Alciatore's end-mass model). squirtAngle
+    // already carries the lateral offset's sign.
+    const dir = fromAngle(input.angleRad - strike.squirtAngle);
+    // r x J / I with the verified cue-relative tip-coordinate sign (a
+    // right-side hit gives positive yaw); a center hit (vertical=lateral=0)
+    // carries zero spin, as real impact dynamics require.
+    const spinCoeff = 2.5 * strike.ballSpeed / (cue.radius * cue.radius) * spinAxisFactor;
+    cue.angular = {
+      x: dir.y * spinCoeff * point.vertical,
+      y: spinCoeff * point.lateral,
+      z: -dir.x * spinCoeff * point.vertical,
+    };
+    cue.vel = scale(dir, strike.ballSpeed);
+  }
+  cue.state = 'sliding';
+  cue.spin = { top: spinTop, side: spinSide };
+  // A masse/dig shot also hops the cue ball briefly, clearing rails and
+  // other balls in its path until it lands and resumes normal contact.
+  cue.height = 0;
+  cue.heightVel = input.mode === 'masse' ? Math.max(0.05, Math.min(1, input.power)) * JUMP_LAUNCH_SPEED : 0;
+}
+
 export class BilliardsEngine {
   mode: GameMode;
   players: PlayerRuntime[];
@@ -144,50 +195,7 @@ export class BilliardsEngine {
       else this.forfeitPlayer(this.turnIndex, 'cloth-tear');
       return true;
     }
-    const elevation = input.mode === 'masse' ? 75 * Math.PI / 180 : 0;
-    const spinTop = Math.max(-1, Math.min(1, input.spinTop));
-    const spinSide = Math.max(-1, Math.min(1, input.spinSide));
-    const spinAxisFactor = elevationSpinFactor(elevation);
-    if (input.mode === 'masse') {
-      const point = tableImpactPoint(spinTop, spinSide, cue.radius);
-      const strike = cueStrikeSpeed(input.power, point.z, point.x, cue.radius, cue.mass);
-      const dir = fromAngle(input.angleRad);
-      // Delta from a top-center hit: I = 2/5 mr² and Δω = (r × J)/I.
-      // The horizontal axes are fixed to the table; the cue's aim determines J.
-      const horizontal = strike.ballSpeed * Math.cos(elevation);
-      const downward = -strike.ballSpeed * Math.sin(elevation);
-      const heightDelta = point.y - cue.radius;
-      const torque = 2.5 / (cue.radius * cue.radius);
-      cue.angular = {
-        x: torque * (heightDelta * horizontal * dir.y - point.z * downward),
-        y: spinAxisFactor * torque * (point.z * horizontal * dir.x - point.x * horizontal * dir.y),
-        z: torque * (point.x * downward - heightDelta * horizontal * dir.x),
-      };
-      cue.vel = scale(dir, horizontal);
-    } else {
-      const point = impactPoint(spinTop, spinSide, cue.radius);
-      const strike = cueStrikeSpeed(input.power, point.vertical, point.lateral, cue.radius, cue.mass);
-      // Squirt bends the cue ball's actual path off the aim line, opposite
-      // the side spin it imparts (Alciatore's end-mass model). squirtAngle
-      // already carries the lateral offset's sign.
-      const dir = fromAngle(input.angleRad - strike.squirtAngle);
-      // r x J / I with the verified cue-relative tip-coordinate sign (a
-      // right-side hit gives positive yaw); a center hit (vertical=lateral=0)
-      // carries zero spin, as real impact dynamics require.
-      const spinCoeff = 2.5 * strike.ballSpeed / (cue.radius * cue.radius) * spinAxisFactor;
-      cue.angular = {
-        x: dir.y * spinCoeff * point.vertical,
-        y: spinCoeff * point.lateral,
-        z: -dir.x * spinCoeff * point.vertical,
-      };
-      cue.vel = scale(dir, strike.ballSpeed);
-    }
-    cue.state = 'sliding';
-    cue.spin = { top: spinTop, side: spinSide };
-    // A masse/dig shot also hops the cue ball briefly, clearing rails and
-    // other balls in its path until it lands and resumes normal contact.
-    cue.height = 0;
-    cue.heightVel = input.mode === 'masse' ? Math.max(0.05, Math.min(1, input.power)) * JUMP_LAUNCH_SPEED : 0;
+    strikeCueBall(cue, input);
     this.tear = null;
     this.events = [];
     this.elapsed = 0;
