@@ -1,3 +1,4 @@
+import type { PhysicsEvent } from '../game/physics';
 import type { GameMode, MatchResult, ShotOutcome } from '../game/types';
 
 export interface LobbyPlayer {
@@ -31,6 +32,8 @@ export interface RoomSnapshot {
   rematchReady: string[];
   lastOutcome: ShotOutcome | null;
   liveCushionCount: number;
+  events: PhysicsEvent[];
+  closestApproach: { ballId: string; gap: number } | null;
   players: {
     sessionId: string;
     name: string;

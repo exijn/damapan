@@ -75,12 +75,18 @@ export class BilliardsEngine {
   moving = false;
   elapsed = 0;
   private events: PhysicsEvent[] = [];
+  private eventCursor = 0;
   winnerIndex: number | null = null;
   lastOutcome: ShotOutcome | null = null;
   result: MatchResult | null = null;
   practiceResult: PracticeResult | null = null;
   tear: { x: number; y: number; serial: number } | null = null;
   private tearSerial = 0;
+  /** Closest the shooter's cue ball came to each ball it needs to contact
+   * this shot, tracked every physics tick (never alters physics, purely
+   * observational) so a near-miss can be labeled ("아깝다") accurately even
+   * though snapshots/frames sample far more coarsely than the 240Hz physics. */
+  private closestApproach: { ballId: string; gap: number } | null = null;
 
   constructor(mode: GameMode, p0: PlayerConfig, p1?: PlayerConfig, extra: PlayerConfig[] = [], backPenalty = false) {
     this.mode = mode;
@@ -102,7 +108,7 @@ export class BilliardsEngine {
       this.balls = [createBall(WHITE, posA, spec.ballRadius, spec.ballMass), createBall(YELLOW, posB, spec.ballRadius, spec.ballMass), createBall(RED1, {x:0,y:0}, spec.ballRadius, spec.ballMass)];
     }
     this.opening = this.mode === 'fourball';
-    this.events = [];
+    this.events = []; this.eventCursor = 0;
     this.moving = this.opening;
     this.elapsed = 0;
   }
@@ -182,6 +188,22 @@ export class BilliardsEngine {
     return count;
   }
 
+  /** Physics events (ball-ball/cushion) since the last call. Purely for
+   * client-side presentational effects (hit sparks, cushion thuds, special
+   * shot labels) -- never affects physics state. Safe to call every frame. */
+  consumeNewEvents(): PhysicsEvent[] {
+    const fresh = this.events.slice(this.eventCursor);
+    this.eventCursor = this.events.length;
+    return fresh;
+  }
+
+  /** Smallest surface-to-surface gap the shooter's cue ball has come to any
+   * ball it still needs to contact this shot, and which ball that was.
+   * Null until the shot is moving. Used for the "아깝다" near-miss label. */
+  getClosestApproach(): { ballId: string; gap: number } | null {
+    return this.closestApproach;
+  }
+
   shoot(input: ShotInput, tear = false): boolean {
     if (!this.canShoot()) return false;
     if (!input || ![input.angleRad, input.power, input.spinTop, input.spinSide].every(Number.isFinite) || (input.mode !== undefined && input.mode !== 'normal' && input.mode !== 'masse')) return false;
@@ -197,7 +219,8 @@ export class BilliardsEngine {
     }
     strikeCueBall(cue, input);
     this.tear = null;
-    this.events = [];
+    this.closestApproach = null;
+    this.events = []; this.eventCursor = 0;
     this.elapsed = 0;
     this.moving = true;
     this.lastOutcome = null;
@@ -210,9 +233,20 @@ export class BilliardsEngine {
     stepPhysics(this.balls, dt, this.elapsed, this.events, TABLE_SPECS[this.mode]);
     this.elapsed += dt;
     if (this.elapsed > MAX_SHOT_SIM_SECONDS) forceSettle(this.balls);
+    if (!this.opening) {
+      const player = this.getCurrentPlayer();
+      const cue = this.getBall(player.cueBallId);
+      const targetIds = this.mode === 'fourball' ? [RED1, RED2] : [player.cueBallId === WHITE ? YELLOW : WHITE, RED1];
+      for (const targetId of targetIds) {
+        if (targetId === player.cueBallId) continue;
+        const target = this.getBall(targetId);
+        const gap = Math.hypot(cue.pos.x - target.pos.x, cue.pos.y - target.pos.y) - (cue.radius + target.radius);
+        if (!this.closestApproach || gap < this.closestApproach.gap) this.closestApproach = { ballId: targetId, gap };
+      }
+    }
     if (!isMoving(this.balls)) {
       this.moving = false;
-      if (this.opening) { this.opening = false; this.events = []; return true; }
+      if (this.opening) { this.opening = false; this.events = []; this.eventCursor = 0; return true; }
       this.resolveShot();
       return true;
     }

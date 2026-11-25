@@ -40,8 +40,8 @@ export interface Ball {
 }
 
 export type PhysicsEvent =
-  | { type: 'ball-ball'; a: string; b: string; t: number }
-  | { type: 'cushion'; ball: string; rail: 'left' | 'right' | 'top' | 'bottom'; t: number };
+  | { type: 'ball-ball'; a: string; b: string; t: number; x: number; y: number; speed: number }
+  | { type: 'cushion'; ball: string; rail: 'left' | 'right' | 'top' | 'bottom'; t: number; x: number; y: number; speed: number };
 
 export function createBall(id: string, pos: Vec2, radius = TABLE_SPECS.threecushion.ballRadius, mass = TABLE_SPECS.threecushion.ballMass): Ball {
   return { id, pos: { ...pos }, vel: { x: 0, y: 0 }, spin: { top: 0, side: 0 }, radius, mass, orientation: [0, 0, 0, 1], angular: {x:0,y:0,z:0}, state: 'stationary', height: 0, heightVel: 0 };
@@ -160,6 +160,7 @@ function resolveBallBallImpact(a: Ball, b: Ball, events: PhysicsEvent[], elapsed
   const relVelX = a.vel.x - b.vel.x, relVelY = a.vel.y - b.vel.y;
   const sep = relVelX * nx + relVelY * ny; // positive = approaching
   if (sep <= 0) return;
+  const contactX = (a.pos.x + b.pos.x) / 2, contactY = (a.pos.y + b.pos.y) / 2;
 
   const invMa = 1 / a.mass, invMb = 1 / b.mass;
   const jn = sep * (1 + BALL_RESTITUTION) / (invMa + invMb);
@@ -183,7 +184,7 @@ function resolveBallBallImpact(a: Ball, b: Ball, events: PhysicsEvent[], elapsed
   }
 
   a.state = 'sliding'; b.state = 'sliding';
-  events.push({ type: 'ball-ball', a: a.id, b: b.id, t: elapsed });
+  events.push({ type: 'ball-ball', a: a.id, b: b.id, t: elapsed, x: contactX, y: contactY, speed: sep });
 }
 
 /** Advance the whole table by one fixed timestep. Appends any collision events to `events`. */
@@ -275,21 +276,25 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
     const bounds = ballBounds(spec, ball.radius);
     if (ball.pos.x < bounds.minX) {
       ball.pos.x = bounds.minX;
+      const impactSpeed = Math.abs(ball.vel.x);
       cushionContact(ball, 'x', -1, spec);
-      events.push({ type: 'cushion', ball: ball.id, rail: 'left', t: elapsed });
+      events.push({ type: 'cushion', ball: ball.id, rail: 'left', t: elapsed, x: ball.pos.x, y: ball.pos.y, speed: impactSpeed });
     } else if (ball.pos.x > bounds.maxX) {
       ball.pos.x = bounds.maxX;
+      const impactSpeed = Math.abs(ball.vel.x);
       cushionContact(ball, 'x', 1, spec);
-      events.push({ type: 'cushion', ball: ball.id, rail: 'right', t: elapsed });
+      events.push({ type: 'cushion', ball: ball.id, rail: 'right', t: elapsed, x: ball.pos.x, y: ball.pos.y, speed: impactSpeed });
     }
     if (ball.pos.y < bounds.minY) {
       ball.pos.y = bounds.minY;
+      const impactSpeed = Math.abs(ball.vel.y);
       cushionContact(ball, 'y', -1, spec);
-      events.push({ type: 'cushion', ball: ball.id, rail: 'top', t: elapsed });
+      events.push({ type: 'cushion', ball: ball.id, rail: 'top', t: elapsed, x: ball.pos.x, y: ball.pos.y, speed: impactSpeed });
     } else if (ball.pos.y > bounds.maxY) {
       ball.pos.y = bounds.maxY;
+      const impactSpeed = Math.abs(ball.vel.y);
       cushionContact(ball, 'y', 1, spec);
-      events.push({ type: 'cushion', ball: ball.id, rail: 'bottom', t: elapsed });
+      events.push({ type: 'cushion', ball: ball.id, rail: 'bottom', t: elapsed, x: ball.pos.x, y: ball.pos.y, speed: impactSpeed });
     }
   }
 

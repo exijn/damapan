@@ -1,4 +1,5 @@
 import type { BilliardsEngine } from '../game/engine';
+import type { PhysicsEvent } from '../game/physics';
 import type { GameMode, MatchResult, ShotOutcome } from '../game/types';
 
 export interface LobbyPlayer {
@@ -33,6 +34,14 @@ export interface RoomSnapshot {
   rematchReady: string[];
   lastOutcome: ShotOutcome | null;
   liveCushionCount: number;
+  /** Physics events (ball-ball/cushion) since the previous snapshot --
+   * purely presentational (hit effects, special-shot labels), consumed once
+   * per broadcast so both clients see the exact same events. */
+  events: PhysicsEvent[];
+  /** Closest surface-to-surface gap (metres) the shooter's cue ball has come
+   * to a ball it still needs to hit this shot, and which ball. Drives the
+   * "아깝다" near-miss label. */
+  closestApproach: { ballId: string; gap: number } | null;
   players: {
     sessionId: string;
     name: string;
@@ -85,6 +94,8 @@ export function buildSnapshot(
     rematchReady,
     lastOutcome: engine ? engine.lastOutcome : null,
     liveCushionCount: engine ? engine.getLiveCushionCount() : 0,
+    events: engine ? engine.consumeNewEvents() : [],
+    closestApproach: engine ? engine.getClosestApproach() : null,
     players:
       engine && sessionIds
         ? engine.players.map((p, i) => ({
