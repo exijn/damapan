@@ -9,7 +9,7 @@ for (const [name, spin, side] of [['center',0,0],['follow',.7,0],['draw',-.7,0],
   const cue=createBall('white',{x:-.25,y:0},spec.ballRadius);
   const target=createBall('red1',{x:.03,y:0},spec.ballRadius);
   cue.vel.x=2;
-  cue.angular.z=2/spec.ballRadius*(1+.7*spin);
+  cue.angular.z=-2/spec.ballRadius*(1+.7*spin);
   cue.angular.y=side*2/spec.ballRadius*.45;
   cue.state='sliding';
   let contact=null;

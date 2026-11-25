@@ -35,9 +35,9 @@ export function createFourBallBreak(spec: TableSpec): Ball[] {
     ball.vel = { x: direction.x * speed, y: direction.y * speed };
     const spin = speed / ball.radius;
     ball.angular = {
-      x: -direction.y * spin * (0.85 + Math.random() * 0.3),
+      x: direction.y * spin * (0.85 + Math.random() * 0.3),
       y: (Math.random() - 0.5) * spin * 0.15,
-      z: direction.x * spin * (0.85 + Math.random() * 0.3),
+      z: -direction.x * spin * (0.85 + Math.random() * 0.3),
     };
     ball.state = 'sliding';
   }
@@ -55,7 +55,7 @@ export function generateBreakPositions(spec: TableSpec): [Vec2, Vec2] {
   for (const ball of [a, b]) {
     const dir = normalizeTo(target, ball.pos);
     ball.vel = { x: dir.x * 2.1, y: dir.y * 2.1 };
-    ball.angular = { x: -ball.vel.y / ball.radius, y: 0, z: ball.vel.x / ball.radius };
+    ball.angular = { x: ball.vel.y / ball.radius, y: 0, z: -ball.vel.x / ball.radius };
     ball.state = 'rolling';
   }
   const balls = [a, b], events: PhysicsEvent[] = [];
