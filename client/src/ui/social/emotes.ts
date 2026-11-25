@@ -7,10 +7,10 @@ export const QUICK_EMOTES = [
   { id: 'hard-game', label: '당구가... 어렵나..?' },
   { id: 'respect', label: '이건 인정.' },
   { id: 'first-time', label: '당구 처음임?' },
-  { id: 'when-shoot', label: '도대체 언제 쳐?' },
-  { id: 'holding-cue', label: '큐 잡은 지 꽤 됐는데요?' },
+  { id: 'too-slow', label: '도대체 언제 쳐?' },
+  { id: 'cue-waiting', label: '큐 잡은 지 꽤 됐는데요?' },
   { id: 'ball-waiting', label: '공도 기다리는 중이에요.' },
-  { id: 'for-real-now', label: '이제 진짜 치는 거죠?' },
+  { id: 'about-to-shoot', label: '이제 진짜 치는 거죠?' },
 ] as const;
 
 export type QuickEmoteId = (typeof QUICK_EMOTES)[number]['id'];
