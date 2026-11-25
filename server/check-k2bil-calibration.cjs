@@ -14,8 +14,12 @@ const perimeter = 2 * (spec.width + spec.height);
 function runShot(name, { cuePos, objectPos, angle, power, spinTop = 0, spinSide = 0 }) {
   const engine = new BilliardsEngine('threecushion', { name: 'solo', targetScore: 50, finishCushionMin: 0 });
   engine.moving = false;
-  engine.balls = [createBall('white', cuePos, spec.ballRadius, spec.ballMass)];
-  if (objectPos) engine.balls.push(createBall('red1', objectPos, spec.ballRadius, spec.ballMass));
+  // step()'s per-tick closest-approach tracking reads the "opposite cue"
+  // ball (yellow) every tick even headless, so it must exist or getBall()
+  // throws; parked well clear of these shots' paths.
+  const corner = (sx, sy) => ({ x: sx * (spec.width / 2 - spec.ballRadius - 0.01), y: sy * (spec.height / 2 - spec.ballRadius - 0.01) });
+  engine.balls = [createBall('white', cuePos, spec.ballRadius, spec.ballMass), createBall('yellow', corner(1, 1), spec.ballRadius, spec.ballMass)];
+  engine.balls.push(createBall('red1', objectPos ?? corner(1, -1), spec.ballRadius, spec.ballMass));
   engine.shoot({ angleRad: angle, power, spinTop, spinSide, mode: 'normal' });
   const cue = engine.balls[0];
   let distance = 0;
@@ -29,7 +33,7 @@ function runShot(name, { cuePos, objectPos, angle, power, spinTop = 0, spinSide 
   console.log(
     `${name}: cushions=${cushionCount} travel=${(distance / perimeter).toFixed(2)} perimeters ` +
     `final=(${cue.pos.x.toFixed(3)}, ${cue.pos.y.toFixed(3)})` +
-    (objectPos ? ` object final=(${engine.balls[1].pos.x.toFixed(3)}, ${engine.balls[1].pos.y.toFixed(3)})` : '')
+    (objectPos ? ` object final=(${engine.getBall('red1').pos.x.toFixed(3)}, ${engine.getBall('red1').pos.y.toFixed(3)})` : '')
   );
 }
 

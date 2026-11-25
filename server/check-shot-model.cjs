@@ -42,7 +42,12 @@ assert.ok(reversed,'backspin survives the momentary zero forward speed');
 console.log('PASS: backspin can reverse through zero forward speed');
 const fullDraw = new BilliardsEngine('threecushion', {name:'solo',targetScore:50,finishCushionMin:0});
 const radius = fullDraw.getBall('white').radius;
-fullDraw.balls = [createBall('white',{x:-.2,y:0},radius),createBall('red1',{x:0,y:0},radius),createBall('yellow',{x:1,y:0.5},radius)];
+// power/distance recalibrated for the corrected (~4m/s full-power) cue-tip
+// speed curve -- at the old power:.5/dist:.2 pairing (tuned for the previous
+// ~3x-too-fast curve) the cue ball's backspin now fully arrests its forward
+// roll before it even reaches the object ball, so there is nothing left to
+// draw back with; .5 power over .08m is the equivalent "drawable" shot now.
+fullDraw.balls = [createBall('white',{x:-.08,y:0},radius),createBall('red1',{x:0,y:0},radius),createBall('yellow',{x:1,y:0.5},radius)];
 assert.equal(fullDraw.shoot({angleRad:0,power:.5,spinTop:-1,spinSide:0,mode:'normal'}),true);
 assert.ok(fullDraw.getBall('white').angular.z>0,'full bottom contact starts with reverse rotation');
 let contacted=false, drewBack=false;
