@@ -18,16 +18,24 @@ import { cueTipPosition, type ContactFrame } from '../game/impactPoint';
 
 export const CUE_INDICATOR_LENGTH = 1.42;
 const RAIL_HEIGHT = .045;
-const RAIL_THICKNESS = .07;
-// The cushion nose is at the physics boundary. The wooden cap begins behind
-// a narrow cloth-covered apron, leaving room for a real 11 mm cue tip.
-export const RAIL_SETBACK = .012;
-const CUSHION_SHOULDER_HEIGHT = .034;
+// The three-cushion rail is about 125 mm from nose to outside. The four-ball
+// exterior is a visual approximation; only its playing surface is specified.
+const THREE_CUSHION_RAIL_THICKNESS = .110;
+const FOUR_BALL_RAIL_THICKNESS = .100;
+export const RAIL_SETBACK = .015;
 const cueClearanceCache = new WeakMap<TransformNode, { key: string; tilt: number }>();
 
-function cushionHeight(distanceOutsidePlay: number): number {
+function railWidthFor(spec: TableSpec): number {
+  return spec.width === TABLE_SPECS.fourball.width ? FOUR_BALL_RAIL_THICKNESS : THREE_CUSHION_RAIL_THICKNESS;
+}
+
+function noseHeight(spec: TableSpec): number {
+  return spec.width === TABLE_SPECS.fourball.width ? .040 : .037;
+}
+
+function cushionHeight(distanceOutsidePlay: number, spec: TableSpec): number {
   const u = Math.max(0, Math.min(1, distanceOutsidePlay / RAIL_SETBACK));
-  return CUSHION_SHOULDER_HEIGHT * u ** 5;
+  return noseHeight(spec) + (RAIL_HEIGHT - noseHeight(spec)) * (u * u * (3 - 2 * u));
 }
 
 export const TOP_CAMERA_ALPHA = Math.PI / 2;
@@ -105,12 +113,13 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   const cushionMat = new StandardMaterial('cushion-cloth', scene);
   cushionMat.diffuseColor = new Color3(.028, .15, .37);
   cushionMat.specularColor = new Color3(.025, .035, .045);
-  // The inner edge of each cushion is exactly the physics boundary. Its soft
-  // rounded shoulder rises outside play, before the wooden rail begins.
+  // The cloth bed reaches the collision boundary. A narrow, cloth-covered
+  // rubber nose rises there to the mode's measured height; wood starts behind
+  // the cushion shoulder, so the ball-contacting face is never wooden.
   for (const sign of [-1, 1]) {
     const longPaths: Vector3[][] = [], shortPaths: Vector3[][] = [];
     for (let step = 0; step <= 8; step++) {
-      const u = step / 8, y = cushionHeight(u * RAIL_SETBACK) + .0005;
+      const u = step / 8, y = cushionHeight(u * RAIL_SETBACK, spec) + .0005;
       longPaths.push([
         new Vector3(-TABLE_WIDTH / 2, y, sign * (TABLE_HEIGHT / 2 + u * RAIL_SETBACK)),
         new Vector3(TABLE_WIDTH / 2, y, sign * (TABLE_HEIGHT / 2 + u * RAIL_SETBACK)),
@@ -122,6 +131,14 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
     }
     MeshBuilder.CreateRibbon('long-cushion', { pathArray: longPaths, sideOrientation: Mesh.DOUBLESIDE }, scene).material = cushionMat;
     MeshBuilder.CreateRibbon('short-cushion', { pathArray: shortPaths, sideOrientation: Mesh.DOUBLESIDE }, scene).material = cushionMat;
+    MeshBuilder.CreateRibbon('long-cushion-nose', { pathArray: [
+      [new Vector3(-TABLE_WIDTH / 2, .0005, sign * TABLE_HEIGHT / 2), new Vector3(TABLE_WIDTH / 2, .0005, sign * TABLE_HEIGHT / 2)],
+      [new Vector3(-TABLE_WIDTH / 2, noseHeight(spec) + .0005, sign * TABLE_HEIGHT / 2), new Vector3(TABLE_WIDTH / 2, noseHeight(spec) + .0005, sign * TABLE_HEIGHT / 2)],
+    ], sideOrientation: Mesh.DOUBLESIDE }, scene).material = cushionMat;
+    MeshBuilder.CreateRibbon('short-cushion-nose', { pathArray: [
+      [new Vector3(sign * TABLE_WIDTH / 2, .0005, -TABLE_HEIGHT / 2), new Vector3(sign * TABLE_WIDTH / 2, .0005, TABLE_HEIGHT / 2)],
+      [new Vector3(sign * TABLE_WIDTH / 2, noseHeight(spec) + .0005, -TABLE_HEIGHT / 2), new Vector3(sign * TABLE_WIDTH / 2, noseHeight(spec) + .0005, TABLE_HEIGHT / 2)],
+    ], sideOrientation: Mesh.DOUBLESIDE }, scene).material = cushionMat;
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const corner = MeshBuilder.CreateGround('cloth-cushion-corner', { width: RAIL_SETBACK, height: RAIL_SETBACK }, scene);
@@ -147,7 +164,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
     const m = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
     m.position.set(x, y, z); m.material = mat; return m;
   };
-  const railThickness = RAIL_THICKNESS;
+  const railThickness = railWidthFor(spec);
   const railDefs: [number, number, number, number][] = [
     [0, -(TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness / 2), TABLE_WIDTH + (RAIL_SETBACK + railThickness) * 2, railThickness],
     [0, TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness / 2, TABLE_WIDTH + (RAIL_SETBACK + railThickness) * 2, railThickness],
@@ -392,6 +409,7 @@ export function cueRailClearance(x: number, z: number, angle: number, top: numbe
   const tipX = tip.x, tipZ = tip.z, tipY = tip.y;
   const halfWidth = spec.width / 2 + RAIL_SETBACK;
   const halfHeight = spec.height / 2 + RAIL_SETBACK;
+  const railWidth = railWidthFor(spec);
   // Check the tapered shaft against all four wooden rail boxes. Sampling the
   // entire cue also catches diagonal approaches to the corners, for which a
   // single ray-to-boundary calculation leaves the shaft inside the wood.
@@ -402,13 +420,13 @@ export function cueRailClearance(x: number, z: number, angle: number, top: numbe
       const pz = tipZ - dz * d * horizontal;
       const py = tipY + d * vertical;
       const shaftRadius = .006 + .010 * d / CUE_INDICATOR_LENGTH;
-      const sideRail = Math.abs(px) + shaftRadius > halfWidth && Math.abs(px) - shaftRadius < halfWidth + RAIL_THICKNESS && Math.abs(pz) - shaftRadius < halfHeight + RAIL_THICKNESS;
-      const endRail = Math.abs(pz) + shaftRadius > halfHeight && Math.abs(pz) - shaftRadius < halfHeight + RAIL_THICKNESS && Math.abs(px) - shaftRadius < halfWidth + RAIL_THICKNESS;
+      const sideRail = Math.abs(px) + shaftRadius > halfWidth && Math.abs(px) - shaftRadius < halfWidth + railWidth && Math.abs(pz) - shaftRadius < halfHeight + railWidth;
+      const endRail = Math.abs(pz) + shaftRadius > halfHeight && Math.abs(pz) - shaftRadius < halfHeight + railWidth && Math.abs(px) - shaftRadius < halfWidth + railWidth;
       if ((sideRail || endRail) && py - shaftRadius < RAIL_HEIGHT + .002 && py + shaftRadius > 0) return true;
       const acrossX = Math.abs(px) + shaftRadius - spec.width / 2;
       const acrossZ = Math.abs(pz) + shaftRadius - spec.height / 2;
-      if (acrossX > 0 && Math.abs(px) - shaftRadius < halfWidth && Math.abs(pz) - shaftRadius < spec.height / 2 && py - shaftRadius < cushionHeight(acrossX) + .001) return true;
-      if (acrossZ > 0 && Math.abs(pz) - shaftRadius < halfHeight && Math.abs(px) - shaftRadius < spec.width / 2 && py - shaftRadius < cushionHeight(acrossZ) + .001) return true;
+      if (acrossX > 0 && Math.abs(px) - shaftRadius < halfWidth && Math.abs(pz) - shaftRadius < spec.height / 2 && py - shaftRadius < cushionHeight(acrossX, spec) + .001) return true;
+      if (acrossZ > 0 && Math.abs(pz) - shaftRadius < halfHeight && Math.abs(px) - shaftRadius < spec.width / 2 && py - shaftRadius < cushionHeight(acrossZ, spec) + .001) return true;
     }
     return false;
   };
