@@ -1,8 +1,16 @@
 import { Avatar } from './avatars/Avatar';
 import type { HudSnapshot } from '../render/BabylonCanvas';
 import { impactMarker } from '../game/impactPoint';
+import { EmoteBubble } from './social/EmoteBubble';
 
-export function Hud({ snap }: { snap: HudSnapshot | null }) {
+interface HudEmote {
+  playerIndex: number;
+  serial: number;
+  text: string;
+  onDone: () => void;
+}
+
+export function Hud({ snap, emote }: { snap: HudSnapshot | null; emote?: HudEmote }) {
   if (!snap) return null;
 
   const marker = impactMarker(snap.spinTop, snap.spinSide);
@@ -26,8 +34,8 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
       )}
       <div className="hud-upper">
         <div className="hud-top">
-          <div className="scoreboard">
-            {snap.playerNames.map((_, index) => <PlayerPlate key={index} index={index} snap={snap} />)}
+          <div className={`scoreboard players-${snap.playerNames.length}`}>
+            {snap.playerNames.map((_, index) => <PlayerPlate key={index} index={index} snap={snap} emote={emote?.playerIndex === index ? emote : undefined} />)}
           </div>
 
           <div className="hud-center-top">
@@ -123,13 +131,13 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
   );
 }
 
-function PlayerPlate({ index, snap, align }: { index: number; snap: HudSnapshot; align?: 'right' }) {
+function PlayerPlate({ index, snap, align, emote }: { index: number; snap: HudSnapshot; align?: 'right'; emote?: HudEmote }) {
   const finishMin = snap.finishCushionMins[index];
   const showFinishHint = snap.mode === 'fourball';
   return (
     <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${snap.forfeited[index] ? 'forfeited' : ''} ${align === 'right' ? 'align-right' : ''}`}>
       <span className="player-plate-name">
-        <Avatar seed={snap.avatarIds[index] ?? snap.playerNames[index] + index} size={18} />
+        <Avatar seed={snap.avatarIds[index] ?? snap.playerNames[index] + index} size={42} />
         <i className={`score-ball ${snap.cueBallIds[index] === 'yellow' ? 'yellow' : 'white'}`} />
         {snap.playerNames[index]}
       </span>
@@ -141,6 +149,7 @@ function PlayerPlate({ index, snap, align }: { index: number; snap: HudSnapshot;
       {showFinishHint && (
         <span className={`player-plate-finish ${snap.reachedTarget[index] ? 'ready' : ''}`}>◇ {snap.reachedTarget[index] ? '마무리' : '목표 후'} · 쿠션 {finishMin}+</span>
       )}
+      {emote && <div className="player-plate-emote"><EmoteBubble key={emote.serial} text={emote.text} onDone={emote.onDone} /></div>}
     </div>
   );
 }
