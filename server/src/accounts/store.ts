@@ -3,7 +3,10 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import type { EndReason, GameMode } from '../game/types';
 
-export const AVATARS = ['ball-white', 'ball-yellow', 'ball-red', 'cue-fox'] as const;
+export const AVATARS = [
+  'ball-white', 'ball-yellow', 'ball-red', 'cue-fox',
+  'ball-blue', 'ball-green', 'ball-purple', 'cue-otter', 'cue-owl', 'cue-wolf',
+] as const;
 export type PublicAccount = { id: string; username: string; nickname: string; avatarId: string; createdAt: string };
 type Account = PublicAccount & { passwordSalt: string; passwordHash: string };
 type Session = { accountId: string; expiresAt: number };
@@ -47,7 +50,7 @@ export class AccountStore {
     const handle = typeof username === 'string' ? username : `u_${randomBytes(8).toString('hex')}`;
     if (this.data.accounts.some(a => a.username.toLowerCase() === handle.toLowerCase() || a.nickname.toLowerCase() === display.toLowerCase() || a.nickname.toLowerCase() === handle.toLowerCase() || a.username.toLowerCase() === display.toLowerCase())) throw new Error('이미 사용 중인 아이디 또는 닉네임입니다.');
     const salt = randomBytes(16).toString('hex');
-    const account: Account = {id: randomUUID(), username:handle, nickname: display, avatarId: AVATARS[this.data.accounts.length % AVATARS.length], createdAt:new Date().toISOString(), passwordSalt: salt, passwordHash: scryptSync(password, salt, 64).toString('hex')};
+    const account: Account = {id: randomUUID(), username:handle, nickname: display, avatarId: AVATARS[Math.floor(Math.random() * AVATARS.length)], createdAt:new Date().toISOString(), passwordSalt: salt, passwordHash: scryptSync(password, salt, 64).toString('hex')};
     this.data.accounts.push(account);
     try { this.save(); }
     catch (error) { this.data.accounts.pop(); throw error; }

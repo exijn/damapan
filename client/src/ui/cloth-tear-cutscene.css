@@ -1,8 +1,20 @@
-.cloth-cutscene { position:absolute; inset:0; z-index:35; color:#fff7df; font-family:inherit; overflow:hidden; pointer-events:auto; background:radial-gradient(ellipse at 50% 50%, transparent 28%, #100d0b55 100%); }
-.cloth-cutscene-heading, .cloth-cutscene-detail { position:absolute; left:50%; transform:translateX(-50%); padding:8px 18px; border-radius:100px; background:#231b14e8; border:1px solid #c7a275; font-weight:800; text-align:center; white-space:nowrap; animation:cloth-fade-in .35s ease-out both; }
-.cloth-cutscene-heading { top:9%; }
-.cloth-cutscene-detail { top:13%; font-size:14px; }
-.cloth-owner { position:absolute; left:65%; top:54%; width:116px; height:205px; transform:translate(-50%,-50%); animation:cloth-owner-enter 1.5s cubic-bezier(.2,.8,.25,1) both; filter:drop-shadow(0 7px 12px #0009); }
+.cloth-cutscene { position:absolute; inset:0; z-index:35; color:#fff7df; font-family:inherit; overflow:hidden; pointer-events:auto; background:radial-gradient(ellipse at 50% 50%, transparent 20%, #100d0bb0 100%); }
+.cloth-cutscene-heading, .cloth-cutscene-detail { position:absolute; left:50%; transform:translateX(-50%); padding:8px 18px; border-radius:100px; background:#231b14e8; border:1px solid #c7a275; font-weight:800; text-align:center; white-space:nowrap; animation:cloth-fade-in .35s ease-out both; z-index:2; }
+.cloth-cutscene-heading { top:5%; }
+.cloth-cutscene-detail { top:11%; font-size:14px; }
+
+/* Legible torn-felt graphic: a green cloth swatch with a jagged rip and two
+   punched-through holes, centered up top so it reads clearly before the
+   owner character appears below it. */
+.cloth-tear-graphic { position:absolute; left:50%; top:19%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:6px; animation:cloth-tear-pop .4s cubic-bezier(.3,1.6,.4,1) both; z-index:1; }
+.cloth-tear-felt { fill:#1f6b46; stroke:#0c3b26; stroke-width:3; }
+.cloth-tear-felt-seam { stroke:#0c3b2666; stroke-width:1.5; fill:none; }
+.cloth-tear-rip { fill:none; stroke:#0a1210; stroke-width:7; stroke-linecap:round; stroke-linejoin:round; }
+.cloth-tear-rip-glow { fill:none; stroke:#fef3c7; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; opacity:.85; }
+.cloth-tear-hole { fill:#140c08; stroke:#5c3a22; stroke-width:1.5; }
+.cloth-tear-graphic-caption { padding:3px 12px; border-radius:100px; background:#7a1f1fe8; border:1px solid #e3a3a3; color:#fff0ee; font-weight:800; font-size:13px; letter-spacing:.02em; }
+
+.cloth-owner { position:absolute; left:50%; top:66%; width:116px; height:205px; transform:translate(-50%,-50%); animation:cloth-owner-enter 1.5s cubic-bezier(.2,.8,.25,1) both; filter:drop-shadow(0 7px 12px #0009); }
 .cloth-owner-head { position:absolute; left:26px; top:4px; width:66px; height:71px; border-radius:48% 48% 46% 46%; background:#d89b72; border:3px solid #623c2c; }
 .cloth-owner-head::before { content:''; position:absolute; left:-6px; top:-13px; width:75px; height:27px; border-radius:50% 50% 18% 18%; background:#332822; transform:rotate(-5deg); }
 .cloth-owner-eye { position:absolute; left:21px; top:34px; width:4px; height:4px; border-radius:50%; background:#32241f; box-shadow:22px 0 #32241f; }
@@ -11,12 +23,19 @@
 .cloth-owner-body::before { content:''; position:absolute; left:32px; top:0; width:24px; height:74px; background:#e6c6a3; clip-path:polygon(0 0,100% 0,72% 100%,28% 100%); }
 .cloth-owner-arm { position:absolute; left:-42px; top:30px; width:53px; height:18px; border-radius:12px; background:#795034; border:3px solid #422d25; transform:rotate(25deg); transform-origin:right center; animation:cloth-point 1s 1.2s ease-in-out forwards; }
 .cloth-owner-arm::before { content:''; position:absolute; left:-13px; top:2px; width:19px; height:9px; border-radius:8px; background:#d89b72; }
-.cloth-owner-speech { position:absolute; left:50%; top:14%; transform:translateX(-50%); max-width:min(320px,78vw); padding:13px 18px; border:2px solid #9c7350; border-radius:16px; background:#fff5dc; color:#382822; font-weight:750; line-height:1.5; text-align:center; box-shadow:0 7px 17px #0008; animation:cloth-fade-in .45s ease-out both; }
-.cloth-cutscene-skip { position:absolute; right:20px; top:20px; color:#fff7df; background:#352a23e8; border:1px solid #c7a275; border-radius:8px; padding:9px 13px; cursor:pointer; }
+.cloth-owner-speech { position:absolute; left:50%; top:46%; transform:translateX(-50%); max-width:min(320px,78vw); padding:13px 18px; border:2px solid #9c7350; border-radius:16px; background:#fff5dc; color:#382822; font-weight:750; line-height:1.5; text-align:center; box-shadow:0 7px 17px #0008; animation:cloth-fade-in .45s ease-out both; z-index:2; }
+.cloth-cutscene-skip { position:absolute; right:20px; top:20px; color:#fff7df; background:#352a23e8; border:1px solid #c7a275; border-radius:8px; padding:9px 13px; cursor:pointer; z-index:3; }
 .cloth-cutscene-skip kbd { margin-left:6px; font-size:.8em; opacity:.75; }
 .cloth-cutscene-ending { animation:cloth-fade-out 1s ease-in both; }
-@keyframes cloth-owner-enter { from {transform:translate(55vw,-50%) rotate(8deg); opacity:.2} to {transform:translate(-50%,-50%) rotate(0); opacity:1} }
+@keyframes cloth-owner-enter { from {transform:translate(-50%,calc(-50% + 40px)); opacity:0} to {transform:translate(-50%,-50%); opacity:1} }
+@keyframes cloth-tear-pop { from {transform:translateX(-50%) scale(.6); opacity:0} to {transform:translateX(-50%) scale(1); opacity:1} }
 @keyframes cloth-point { from {transform:rotate(25deg)} to {transform:rotate(-25deg)} }
 @keyframes cloth-fade-in { from {opacity:0} to {opacity:1} }
 @keyframes cloth-fade-out { from {opacity:1} to {opacity:0} }
-@media (max-width:600px) { .cloth-owner {left:69%; width:100px; height:178px; scale:.82;} .cloth-owner-speech {top:16%; font-size:13px;} .cloth-cutscene-detail {top:10%; font-size:12px;} }
+@media (max-width:600px) {
+  .cloth-tear-graphic { top:15%; }
+  .cloth-tear-graphic svg { width:168px; height:107px; }
+  .cloth-owner {top:70%; width:100px; height:178px; scale:.82;}
+  .cloth-owner-speech {top:42%; font-size:13px;}
+  .cloth-cutscene-detail {top:9%; font-size:12px;}
+}

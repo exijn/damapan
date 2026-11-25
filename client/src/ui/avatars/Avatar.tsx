@@ -6,6 +6,12 @@ const ACCOUNT_PORTRAITS: Record<string, number> = {
   'ball-yellow': 1,
   'ball-red': 2,
   'cue-fox': 3,
+  'ball-blue': 4,
+  'ball-green': 5,
+  'ball-purple': 6,
+  'cue-otter': 7,
+  'cue-owl': 8,
+  'cue-wolf': 9,
 };
 
 function portraitIndex(seed: string): number {
