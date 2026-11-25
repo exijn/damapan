@@ -57,26 +57,17 @@ for (const mode of ['fourball', 'threecushion']) {
   const result = shot(mode, 1, 0, 0, .16);
   const circuit = 2 * (TABLE_SPECS[mode].width + TABLE_SPECS[mode].height);
   console.log(mode, '100% center travel:', result.distance.toFixed(3), 'm =', (result.distance / circuit).toFixed(3), 'circuits');
-  // Re-baselined for the corrected full-power cue-tip speed (~4 m/s,
-  // elite-player-measurement calibrated -- see constants.ts's POWER_CURVE
-  // comment) in place of the old curve's ~11 m/s/~14 m/s cue-ball speed.
-  // The previous lock (1.168 fourball / 1.041 threecushion) was measured at
-  // that ~3x-too-fast speed and is no longer a meaningful target: measured
-  // again at the corrected speed via server/check-distance.cjs and this
-  // same shot, both modes land under 1.1 circuits now, well short of the
-  // project's aspirational "3-4 circuits" feel target. That shortfall was
-  // diagnosed (not patched over) and is reported in this workstream's final
-  // report: at a realistic cue speed, cushion restitution/friction are NOT
-  // the bottleneck (sweeping cushion restitution to a perfectly elastic 1.0
-  // barely moves this number); the dominant loss is the cloth's sliding
-  // friction correctly re-engaging after every square-ish cushion bounce
-  // (a bounce reverses the rail-normal velocity but not the ball's existing
-  // spin, forcing a fresh slide-to-roll recovery each time -- the same
-  // mechanism behind a stun shot's textbook 5/7 speed loss). Reaching 3-4
-  // circuits at this cue speed would need sliding friction roughly 20x
-  // below its literature value, which is out of scope ("without...
-  // loosening friction arbitrarily"). Locking down the new, honestly-
-  // measured number instead of the stale one.
-  const currentCircuits = mode === 'fourball' ? 1.04 : 0.951;
+  // Re-baselined twice: first for the corrected full-power cue-tip speed
+  // (~4 m/s, elite-player-measurement calibrated -- see constants.ts's
+  // POWER_CURVE comment), which on its own only reached ~1.0 circuits (a
+  // diagnosed, reported shortfall -- cushion restitution/friction were not
+  // the bottleneck; the cloth's sliding friction re-engaging after every
+  // square-ish cushion bounce was). The product owner then explicitly chose
+  // the 3-4 circuit gameplay target over matching literature friction
+  // values (see constants.ts's SLIDING_FRICTION_*/CUSHION_RESTITUTION_*
+  // comments for the resulting detuned constants), while keeping the ~4 m/s
+  // tip speed unchanged -- travel distance is fixed via rolling/cushion
+  // resistance, not by hitting harder. Locking down this final number.
+  const currentCircuits = mode === 'fourball' ? 3.485 : 3.149;
   assert(Math.abs(result.distance / circuit - currentCircuits) < .03);
 }
