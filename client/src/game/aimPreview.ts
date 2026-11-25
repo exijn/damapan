@@ -17,6 +17,15 @@ export interface AimPreview {
   cueContinuation: { x: number; y: number } | null;
   /** Short, faded hint of the object ball's direction right after contact. */
   objectBallContinuation: AimPreviewSegment | null;
+  /** Contact/"thickness" hint for the first ball actually struck in this same
+   * simulation -- offset is the signed lateral separation (fraction of ball
+   * diameter) between the two centres at the moment of impact, measured
+   * against the cue ball's ACTUAL travel direction just before contact, not
+   * the raw aim angle. That direction already reflects squirt and any
+   * cushion bounce beforehand, so side-spin shots that curve into a thinner
+   * or thicker hit than a straight-line guess would suggest are shown
+   * correctly instead of a separate, squirt-blind approximation. */
+  contact: { target: 'white' | 'yellow' | 'red'; offset: number } | null;
 }
 
 /** How much of the real simulated outcome the guide actually shows. Keeping
@@ -30,10 +39,12 @@ export const AIM_PREVIEW_REVEAL = {
 
 /** Runs the exact same shot creation as a real shot (shared `strikeCueBall`,
  * same squirt/spin/physics constants) on a cloned ball set, so the preview
- * can never drift from what the shot will actually do. Masse isn't previewed
- * here -- the elevated-cue aiming frame keeps its existing geometric hint. */
+ * can never drift from what the shot will actually do -- including masse
+ * (strikeCueBall's masse branch and stepPhysics's airborne/landing handling
+ * are both already shared code, so there is no cheaper separate masse path
+ * worth maintaining; the guide just shows the ball's actual table-plane
+ * path through its brief hop). */
 export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInput, spec: TableSpec): AimPreview | null {
-  if (input.mode === 'masse') return null;
   const sim = cloneBalls(balls);
   const cue = sim.find((b) => b.id === cueId);
   if (!cue) return null;
@@ -44,6 +55,7 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
   let elapsed = 0;
   let firstEventType: 'ball' | 'cushion' | null = null;
   let objectBallId: string | null = null;
+  let contact: AimPreview['contact'] = null;
   let endPoint = { ...start };
   let continuationPoint: { x: number; y: number } | null = null;
   let continuationTravelled = 0;
@@ -51,6 +63,7 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
 
   const maxSteps = Math.ceil(AIM_PREVIEW_REVEAL.maxSimSeconds / PHYSICS_DT);
   for (let i = 0; i < maxSteps; i++) {
+    const preStepVel = { x: cue.vel.x, y: cue.vel.y };
     stepPhysics(sim, PHYSICS_DT, elapsed, events, spec);
     elapsed += PHYSICS_DT;
     const stepLength = Math.hypot(cue.pos.x - prevCuePos.x, cue.pos.y - prevCuePos.y);
@@ -61,7 +74,20 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
       endPoint = { x: cue.pos.x, y: cue.pos.y };
       if (ev) {
         firstEventType = ev.type === 'cushion' ? 'cushion' : 'ball';
-        if (ev.type === 'ball-ball') objectBallId = ev.a === cueId ? ev.b : ev.a;
+        if (ev.type === 'ball-ball') {
+          objectBallId = ev.a === cueId ? ev.b : ev.a;
+          const target = sim.find((b) => b.id === objectBallId);
+          // Use the cue ball's travel direction from just before this step
+          // (pre-collision) -- by the time the event is recorded its
+          // velocity already reflects the collision response.
+          const speed = Math.hypot(preStepVel.x, preStepVel.y);
+          if (target && speed > 1e-6) {
+            const dx = preStepVel.x / speed, dy = preStepVel.y / speed;
+            const diameter = cue.radius + target.radius; // == 2R for same-radius balls
+            const lateral = dx * (target.pos.y - prevCuePos.y) - dy * (target.pos.x - prevCuePos.x);
+            contact = { target: objectBallId === 'white' || objectBallId === 'yellow' ? objectBallId : 'red', offset: lateral / diameter };
+          }
+        }
       }
     } else {
       continuationTravelled += stepLength;
@@ -86,5 +112,5 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
     }
   }
 
-  return { start, end: endPoint, first: firstEventType ?? 'none', cueContinuation: continuationPoint, objectBallContinuation };
+  return { start, end: endPoint, first: firstEventType ?? 'none', cueContinuation: continuationPoint, objectBallContinuation, contact };
 }

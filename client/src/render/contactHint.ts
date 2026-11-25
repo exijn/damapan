@@ -1,5 +1,4 @@
-import { firstContact, type AimBall } from '../game/firstContact';
-import type { TableSpec } from '../game/tableSpec';
+import type { AimPreview } from '../game/aimPreview';
 
 export interface ContactHint {
   target: 'white' | 'yellow' | 'red';
@@ -7,9 +6,10 @@ export interface ContactHint {
   offset: number;
 }
 
-export function contactHint(cue: AimBall | undefined, balls: AimBall[], angle: number, enabled: boolean, spec: TableSpec): ContactHint | null {
-  if (!enabled || !cue) return null;
-  const hit = firstContact(cue, balls, angle, spec);
-  if (!hit) return null;
-  return { target: hit.id === 'white' || hit.id === 'yellow' ? hit.id : 'red', offset: hit.offset };
+/** Sourced from the SAME physics-accurate simulation that draws the on-table
+ * aim guide (simulateAimPreview), not a separate straight-line calculation --
+ * so it stays correct when side-spin squirt bends the path, and the cue tip
+ * marker, the drawn guide and this hint can never disagree with each other. */
+export function contactHint(preview: AimPreview | null, enabled: boolean): ContactHint | null {
+  return enabled ? (preview?.contact ?? null) : null;
 }
