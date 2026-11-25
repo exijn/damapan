@@ -4,14 +4,31 @@ export const BALL_RESTITUTION = 0.98; // ball-ball collision elasticity
 export const BALL_BALL_FRICTION_MU = 0.09; // ball-ball contact (throw) friction
 export const BALL_TABLE_RESTITUTION = 0.5; // small bounce when a hopping ball lands back on the cloth
 
-// Cloth and rail coefficients below are not tuned by feel — they are the
-// published real-world values a reference carom simulator uses (ball-cloth
-// friction measurements and the Han (2005) velocity/incidence-angle rail
-// model), ported so contact behaves the same rather than merely similar.
+// Cloth and rail coefficients below started from published real-world values
+// (ball-cloth friction measurements and the Han (2005) velocity/incidence-
+// angle rail model). SLIDING_FRICTION_* and CUSHION_RESTITUTION_* have since
+// been deliberately detuned from those literature values -- see the comments
+// on each below -- per an explicit product decision: a full-power shot
+// travelling 3-4 table circuits is a GAMEPLAY calibration target (how the
+// game should feel), not a claim about measured average-adult-stroke
+// physics, and it takes priority over matching the literature exactly. The
+// other constants (rolling/spinning friction, ball-ball restitution, cushion
+// friction's angle response) were not the bottleneck for that target (see
+// check-distance.cjs's history/comments) and are still the literature
+// values, unchanged.
 export const GRAVITY = 9.80665; // m/s^2
 
-export const SLIDING_FRICTION_LOW = 0.14; // mu, low-speed sliding-on-cloth limit
-export const SLIDING_FRICTION_HIGH = 0.21; // mu, high-speed sliding-on-cloth limit
+// Detuned ~7x below the literature value (0.14/0.21) to hit the 3-4 circuit
+// gameplay target (see CUSHION_RESTITUTION_* below for the other half of
+// that calibration) -- at the literature value, re-engaging this friction
+// after every square-ish cushion bounce (which reverses the ball's velocity
+// but not its spin) ate most of a shot's energy well before 3-4 bounces, no
+// matter how the cushion or the cue-tip speed were tuned instead. Re-checked
+// with check-physics-sanity.cjs/check-shot-model.cjs/check-contact-physics.cjs
+// that draw/follow/side-spin still behave correctly (reverse after contact,
+// carry forward, pick up throw) at this value -- just over a longer slide.
+export const SLIDING_FRICTION_LOW = 0.02; // mu, low-speed sliding-on-cloth limit
+export const SLIDING_FRICTION_HIGH = 0.03; // mu, high-speed sliding-on-cloth limit
 export const SLIDING_FRICTION_TRANSITION_SPEED = 1; // m/s, blend midpoint between the two above
 export const ROLLING_FRICTION_MU = 0.008; // mu, pure-rolling resistance once slip reaches zero
 export const SPINNING_FRICTION_MU = 0.0127; // mu, decay rate of spin about the vertical axis
@@ -19,15 +36,16 @@ export const SLIP_SPEED_THRESHOLD = 0.002; // m/s, contact-point slip below this
 export const ANGULAR_STOP_SPEED = 0.02; // rad/s, vertical spin below this is treated as zero
 
 // Han (2005): rail restitution falls off with impact speed rather than being
-// a fixed constant. The literature's own low-speed floor (0.6) is exactly
-// where a shot is ending anyway — a ball gently tapping a rail with little
-// speed left — and it reads as the cushion "killing" the ball rather than a
-// soft touch, so the low end is raised by feel. The high end is calibrated
-// (not just tuned by feel) against K2Bil: a full-power shot needs to carry
-// 3-4 table perimeters before dying, which a harder restitution drop-off at
-// speed cannot reach regardless of how hard the cue hits.
-export const CUSHION_RESTITUTION_CEILING = 0.95; // near-level, gentle contact
-export const CUSHION_RESTITUTION_FLOOR = 0.84; // fast, square contact
+// a fixed constant. Both ends raised modestly above the literature values
+// (ceiling 0.95->0.97, floor 0.84->0.92) as the other half of the 3-4
+// circuit gameplay calibration (with SLIDING_FRICTION_* above) -- spreading
+// the adjustment across both constants instead of relying on one extreme
+// change. Rebound ANGLE behavior (cushionFriction's incidence-angle
+// response, used for the tangential/spin component) is untouched; only the
+// normal-direction energy retention moved, so cushion rebounds still point
+// the same way, just carry a little more speed away from the rail.
+export const CUSHION_RESTITUTION_CEILING = 0.97; // near-level, gentle contact
+export const CUSHION_RESTITUTION_FLOOR = 0.92; // fast, square contact
 const CUSHION_RESTITUTION_SPEED_SCALE = 9; // m/s to fall most of the way from ceiling to floor
 export function cushionRestitution(normalSpeed: number): number {
   const t = Math.max(0, normalSpeed) / CUSHION_RESTITUTION_SPEED_SCALE;
@@ -77,19 +95,26 @@ export const CUE_END_MASS = 0.012; // kg
 export const CUE_END_INERTIA_COEFF = 1 / 3;
 
 // --- Power -> cue-tip speed curve ---
-// Power keeps its existing 0..1 UI meaning, but is now mapped non-linearly so
-// low power is easy to feather and full power drives a multi-lap shot like
-// K2Bil instead of the old flat power*5.2 m/s. Calibrated against K2Bil free
-// play (see server/check-k2bil-calibration.cjs) rather than tuned by feel
-// alone: full power should carry a stop-shot cue ball roughly 3-4 table
-// perimeters before it dies.
+// Power keeps its existing 0..1 UI meaning, mapped non-linearly so low power
+// is easy to feather while full power still drives a multi-lap shot. The
+// ceiling is calibrated against real cue-tip speed measurements, not just
+// feel or table-circuit count: Kornfeind et al. 2015 (20 elite pool players)
+// measured max follow/draw cue-tip speeds around 4.5 m/s; a snooker-player
+// case study ("Acquiring Expertise in Precision Sport") saw ~4.0 m/s on a
+// strong backspin shot and ~2.6-3.0 m/s on stun/stop shots. Full power here
+// targets ~4.0 m/s (elite full-stroke), with 4.5 m/s treated as a ceiling,
+// not a target to exceed. The previous curve topped out at 11 m/s cue speed
+// (~14 m/s cue-ball speed after the tip-impact gain) -- roughly 3x a
+// realistic hard shot. Table-circuit count (see server/check-distance.cjs)
+// is tuned by the cushion/cloth constants at this corrected speed, not by
+// inflating the cue speed itself.
 const POWER_CURVE: [number, number][] = [
-  [0, 0.15],
-  [0.06, 1],
-  [0.20, 2],
-  [0.50, 4],
-  [0.75, 7],
-  [1, 11],
+  [0, 0.055],
+  [0.06, 0.36],
+  [0.20, 0.73],
+  [0.50, 1.45],
+  [0.75, 2.55],
+  [1, 4.0],
 ];
 export function mapPowerToCueSpeed(power: number): number {
   const p = Math.max(0, Math.min(1, power));

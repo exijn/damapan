@@ -29,6 +29,13 @@ export type StrokeMode = 'normal' | 'masse';
 const directional = new Set<string>([CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight,CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown,CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight]);
 const gameKeys = new Set<string>([...directional,CONTROL_KEYS.fine,CONTROL_KEYS.shoot,CONTROL_KEYS.cameraPreset,CONTROL_KEYS.masse,CONTROL_KEYS.tipReset,CONTROL_KEYS.soloRestart]);
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+/** Power gauge resets to this on every new turn (including repeat turns);
+ * it is also the initial value before anyone has charged a shot. */
+export const DEFAULT_POWER = .55;
+/** Max visual backswing distance (metres) positionCue's `stroke` param
+ * accepts, shared by both the charge pull-back and the post-release
+ * follow-through animation so the two visually match up at release. */
+export const MAX_BACKSWING = .08;
 
 export class GameControls {
   private allowRestart: boolean;
@@ -36,7 +43,13 @@ export class GameControls {
   readonly held = new HeldKeys();
   stroke: StrokeMode = 'normal';
   aimAngle = -Math.PI / 2;
-  power = .55;
+  power = DEFAULT_POWER;
+  /** True from a Space keydown that was allowed to start a charge until it
+   * either fires (keyUp) or is cancelled (cancelCharge/clear). While true,
+   * `power` climbs every tick; callers drive the power gauge and the cue's
+   * visual pull-back directly off `power`/`charging` -- no separate signal. */
+  charging = false;
+  private chargeBasePower = DEFAULT_POWER;
   private contact = { normal: { top: 0, side: 0 }, masse: { top: 0, side: 0 } };
   private masseSelected = false;
   get spinTop(): number { return this.contact[this.stroke].top; }
@@ -50,11 +63,19 @@ export class GameControls {
     return !(active instanceof HTMLElement && active.closest('input, textarea, select, button, [contenteditable="true"]'));
   }
 
-  keyDown(event: KeyboardEvent, helpOpen: boolean): 'shoot' | 'cycle' | 'restart' | null {
+  /** `canShootNow` is the caller's current is-my-turn/no-shot-pending check
+   * (re-evaluated fresh by the caller on every call, never cached) -- Space
+   * only begins a charge when it is true. This is the actual disable, not
+   * just a later no-op: a charge never starts at all while it's someone
+   * else's turn, so there is nothing to withhold from the server later. */
+  keyDown(event: KeyboardEvent, helpOpen: boolean, canShootNow = true): 'cycle' | 'restart' | null {
     if (!GameControls.ownsFocus(helpOpen) || event.ctrlKey || event.metaKey || event.altKey) return null;
     const key = event.key.toLowerCase();
     if (!gameKeys.has(key)) return null;
     if (key.startsWith('arrow') || key === CONTROL_KEYS.shoot) event.preventDefault();
+    // Browsers re-fire keydown (event.repeat=true) for the whole duration of
+    // a held key -- without this guard every repeat would re-run the
+    // charge-start/masse-toggle/etc. branches below.
     if (event.repeat) return null;
     if (key === CONTROL_KEYS.cameraPreset) { this.held.clear(); return 'cycle'; }
     if (key === CONTROL_KEYS.masse) {
@@ -69,23 +90,65 @@ export class GameControls {
     }
     if (key === CONTROL_KEYS.tipReset) { this.spinTop = 0; this.spinSide = 0; return null; }
     if (key === CONTROL_KEYS.soloRestart) return this.allowRestart ? 'restart' : null;
-    if (key === CONTROL_KEYS.shoot) return 'shoot';
+    if (key === CONTROL_KEYS.shoot) {
+      if (canShootNow && !this.charging) { this.charging = true; this.chargeBasePower = this.power; this.held.add(key); }
+      return null;
+    }
     this.held.add(key);
     return null;
   }
 
-  keyUp(event: KeyboardEvent): void { this.held.delete(event.key.toLowerCase()); }
-  clear(): void { this.held.clear(); }
+  /** Fires exactly once per completed charge: returns 'shoot' only on the
+   * keyup that ends a charge Space actually started. A charge that was
+   * cancelled first (cancelCharge/clear) is no longer `charging`, so the
+   * matching keyup is a no-op here -- it can never fire. */
+  keyUp(event: KeyboardEvent): 'shoot' | null {
+    const key = event.key.toLowerCase();
+    this.held.delete(key);
+    if (key === CONTROL_KEYS.shoot && this.charging) {
+      this.charging = false;
+      return 'shoot';
+    }
+    return null;
+  }
 
-  tick(canAim: boolean): void {
+  /** Abandon an in-progress charge without firing: restores the pre-charge
+   * power. Safe to call whether or not a charge is in progress. Callers
+   * invoke this on blur, modal open, losing the turn, or motion starting. */
+  cancelCharge(): void {
+    if (!this.charging) return;
+    this.charging = false;
+    this.power = this.chargeBasePower;
+    this.held.delete(CONTROL_KEYS.shoot);
+  }
+
+  clear(): void { this.held.clear(); this.cancelCharge(); }
+
+  /** `canAim` gates angle + power (full control, active shooter only).
+   * `canAdjustTip` gates spin/english only and defaults to `canAim`, but a
+   * caller may pass it separately so an off-turn viewer can still dial in
+   * their own tip/spin while aim, power and shooting stay fully inert. */
+  tick(canAim: boolean, canAdjustTip: boolean = canAim): void {
     const fine = this.held.has(CONTROL_KEYS.fine);
     if (canAim) {
       this.aimAngle += (this.held.seconds(CONTROL_KEYS.aimRight) - this.held.seconds(CONTROL_KEYS.aimLeft)) * (fine ? .012 : .45);
-      this.power = clamp(this.power + (this.held.seconds(CONTROL_KEYS.powerUp) - this.held.seconds(CONTROL_KEYS.powerDown)) * (fine ? .055 : .22), .05, 1);
+      if (this.charging) {
+        this.power = clamp(this.power + this.held.seconds(CONTROL_KEYS.shoot) * (fine ? .055 : .22), .05, 1);
+      } else {
+        this.power = clamp(this.power + (this.held.seconds(CONTROL_KEYS.powerUp) - this.held.seconds(CONTROL_KEYS.powerDown)) * (fine ? .055 : .22), .05, 1);
+      }
+    }
+    if (canAdjustTip) {
       this.spinTop = clamp(this.spinTop + (this.held.seconds(CONTROL_KEYS.tipUp) - this.held.seconds(CONTROL_KEYS.tipDown)) * (fine ? .075 : .3), -1, 1);
       this.spinSide = clamp(this.spinSide + (this.held.seconds(CONTROL_KEYS.tipRight) - this.held.seconds(CONTROL_KEYS.tipLeft)) * (fine ? .075 : .3), -1, 1);
     }
   }
   discard(): void { this.held.discard(); }
   shotInput() { return {angleRad:this.aimAngle, power:this.power, spinTop:this.spinTop, spinSide:this.spinSide, mode:this.stroke}; }
+  /** 0..1 fraction of the visual backswing to show right now: charging ramps
+   * it in from the power gauge, a fired shot's forward-stroke animation
+   * (computed by the caller) takes over once `charging` goes false. */
+  get chargeBackswing(): number {
+    return this.charging ? clamp((this.power - .05) / .95, 0, 1) * MAX_BACKSWING : 0;
+  }
 }

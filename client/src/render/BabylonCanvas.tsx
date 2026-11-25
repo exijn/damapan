@@ -1,5 +1,5 @@
 import { contactHint, type ContactHint } from './contactHint';
-import { GameControls, type StrokeMode } from './gameControls';
+import { CONTROL_KEYS, DEFAULT_POWER, GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -85,24 +85,36 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     // --- input state ---
     const controls = new GameControls(true);
     let activeCueBallId: string | null = null;
+    // A player who scores keeps the same cueBallId across their next shot,
+    // so comparing cueBallId alone misses the reset on that repeat turn;
+    // "moving just stopped" fires on every new shot opportunity instead.
+    let previousMoving = engine.moving;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
     let normalCameraRadius = topCamera.radius;
     let restoringTearCamera = false;
 
+    const fireShot = () => {
+      if (pendingShot?.error) { void requestTear(pendingShot); return; }
+      if (engine.canShoot() && !pendingShot) {
+        const input = controls.shotInput();
+        pendingShot = {at: input.mode === 'masse' ? Infinity : performance.now(), input, shotId:crypto.randomUUID(), tear:input.mode === 'masse' ? null : false, error:false};
+        onShotError(null);
+        cameraMode = 'top'; scene.activeCamera = topCamera;
+        if (input.mode === 'masse') void requestTear(pendingShot);
+      }
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (tearFocusRef.current) { e.preventDefault(); return; }
-      const action = controls.keyDown(e, helpOpenRef.current);
-      if (action === 'shoot') {
-        if (pendingShot?.error) { void requestTear(pendingShot); return; }
-        if (engine.canShoot() && !pendingShot) {
-          const input = controls.shotInput();
-          pendingShot = {at: input.mode === 'masse' ? Infinity : performance.now(), input, shotId:crypto.randomUUID(), tear:input.mode === 'masse' ? null : false, error:false};
-          onShotError(null);
-          cameraMode = 'top'; scene.activeCamera = topCamera;
-          if (input.mode === 'masse') void requestTear(pendingShot);
-        }
+      // The masse-tear retry tap bypasses the charge state machine entirely
+      // (it replays an already-decided shot, not a fresh charge) -- handled
+      // directly off the raw event, independent of canShoot()/pendingShot.
+      if (e.key.toLowerCase() === CONTROL_KEYS.shoot && !e.repeat && pendingShot?.error && GameControls.ownsFocus(helpOpenRef.current)) {
+        e.preventDefault();
+        void requestTear(pendingShot);
+        return;
       }
+      const action = controls.keyDown(e, helpOpenRef.current, engine.canShoot() && !pendingShot);
       if (action === 'cycle' && engine.canShoot() && !pendingShot) {
         cameraMode = cameraMode === 'top' ? 'behind' : 'top';
         scene.activeCamera = cameraMode === 'top' ? topCamera : behindCamera;
@@ -122,7 +134,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         }
       }
     };
-    const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
+    const onKeyUp = (e: KeyboardEvent) => { if (controls.keyUp(e) === 'shoot') fireShot(); };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     const clearKeys = () => { controls.clear(); };
@@ -139,10 +151,14 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       if (breakCountdown > 0) breakCountdown = Math.max(0, breakCountdown - dt);
 
       if (!GameControls.ownsFocus(helpOpenRef.current) || tearFocusRef.current) controls.clear();
+      if (engine.moving && controls.charging) controls.cancelCharge();
       const nextCueBallId = engine.getCurrentPlayer().cueBallId;
-      if (activeCueBallId !== nextCueBallId && engine.canShoot()) {
+      const justSettled = previousMoving && !engine.moving;
+      previousMoving = engine.moving;
+      if ((activeCueBallId !== nextCueBallId || justSettled) && engine.canShoot()) {
         const cue = engine.getBall(nextCueBallId);
         controls.aimAngle = angleToNearestRed({x: cue.pos.x, y: cue.pos.y}, engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})));
+        controls.power = DEFAULT_POWER;
         activeCueBallId = nextCueBallId;
         controls.clear();
         cameraMode = 'top'; scene.activeCamera = topCamera;
@@ -187,7 +203,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       const canGuide = canShowInitialGuide({
         currentTurn: engine.winnerIndex === null, stationary: engine.canShoot(),
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
-        aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
+        aimMode: true, pendingShot: Boolean(pendingShot),
       });
       if (canGuide) {
         const now = performance.now();
@@ -207,7 +223,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       if (engine.canShoot() && !tearFocusRef.current) {
         cueIndicator.setEnabled(true);
         const progress = pendingShot && Number.isFinite(pendingShot.at) ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
-        const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : 0;
+        const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : controls.chargeBackswing;
         positionCue(cueIndicator, cueBall.pos.x, cueBall.pos.y, controls.aimAngle, controls.spinTop, controls.spinSide, controls.stroke === 'masse' ? 75*Math.PI/180 : 0, spec.ballRadius, stroke, spec, controls.stroke);
       } else {
         cueIndicator.setEnabled(false);
@@ -218,7 +234,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       }
 
       onHudUpdate({
-        aimHint: contactHint({id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y}, engine.balls.map(b => ({id:b.id,x:b.pos.x,y:b.pos.y})), controls.aimAngle, canGuide, spec),
+        aimHint: contactHint(lastGuide, canGuide),
         cueBallIds: engine.players.map(p => p.cueBallId),
         showAimPanel: canGuide,
         turnRemainingSeconds: null,

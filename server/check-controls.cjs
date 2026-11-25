@@ -23,7 +23,41 @@ assert.equal(controls.keyDown(event(' '),true),null);
 global.document.activeElement=new HTMLElement();global.document.activeElement.closest=selector=>selector.includes('input')?{}:null;
 assert.equal(controls.keyDown(event('ArrowLeft'),false),null);controls.tick(false);controls.discard();
 assert.equal(controls.keyDown(event(' '),false),null);
+assert.equal(controls.charging,false,'blocked by input focus: no charge starts');
 global.document.activeElement=null;
-assert.equal(controls.keyDown(event(' '),false),'shoot');
+
+// Space hold-to-charge: keydown starts a charge (no immediate fire), the
+// matching keyup fires exactly once; OS key-repeat never restarts it.
+assert.equal(controls.keyDown(event(' '),false),null);
+assert.equal(controls.charging,true);
+assert.equal(controls.keyDown(event(' ',{repeat:true}),false),null,'repeat keydown is ignored while already charging');
+assert.equal(controls.keyUp(event(' ')),'shoot');
+assert.equal(controls.charging,false);
+assert.equal(controls.keyUp(event(' ')),null,'a second keyup with no active charge never fires again');
+
+// canShootNow=false (e.g. not my turn / a shot already pending) blocks the
+// charge from ever starting -- disabled, not just withheld later.
+assert.equal(controls.keyDown(event(' '),false,false),null);
+assert.equal(controls.charging,false);
+assert.equal(controls.keyUp(event(' ')),null,'keyup cannot fire a charge that never started');
+
+// cancelCharge restores the pre-charge power and never leaves `charging` true.
+controls.power=.4;
+controls.keyDown(event(' '),false);
+assert.equal(controls.charging,true);
+controls.power=.9; // simulate the gauge having climbed mid-charge
+controls.cancelCharge();
+assert.equal(controls.charging,false);
+assert.equal(controls.power,.4,'cancelling restores the power from before the charge began');
+assert.equal(controls.keyUp(event(' ')),null,'the keyup for a cancelled charge cannot fire');
+
+// clear() (blur/modal/turn-loss) also cancels any in-progress charge.
+controls.power=.3;
+controls.keyDown(event(' '),false);
+controls.power=.85;
+controls.clear();
+assert.equal(controls.charging,false);
+assert.equal(controls.power,.3);
+
 assert.ok(!JSON.stringify(CONTROL_MAP).match(/Q\/E|Ctrl\+|E\+S|\bH L\b/));
-console.log('PASS: aim, fixed camera toggle, massé, tap/fine, repeat, modal/input focus and shared labels');
+console.log('PASS: aim, fixed camera toggle, massé, tap/fine, repeat, modal/input focus, shared labels, and Space hold-to-charge/cancel');

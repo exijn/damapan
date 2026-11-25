@@ -1,5 +1,5 @@
 import { contactHint } from './contactHint';
-import { GameControls, type StrokeMode } from './gameControls';
+import { DEFAULT_POWER, GameControls, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -52,6 +52,12 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
 
     const controls = new GameControls();
     let lastAimedTurnSessionId: string | null = null;
+    // Edge-detected separately from turnSessionId: a player who scores and
+    // keeps the turn has the SAME turnSessionId across two shots in a row,
+    // so comparing only turnSessionId misses the reset on a repeat turn.
+    // "moving just stopped" fires on every new shot opportunity instead,
+    // including that case.
+    let previousMoving = snapshot.moving;
     let previousTurnSessionId = snapshot.turnSessionId;
     const tearStarted = {serial:0, at:0};
     fitTopCamera(topCamera, spec, canvas);
@@ -65,16 +71,25 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (tearFocusRef.current) { e.preventDefault(); return; }
-      const action = controls.keyDown(e, helpOpenRef.current);
-      if (action === 'shoot') {
-        if (isMyTurn() && !pendingShot) { pendingShot = { at: performance.now(), ...controls.shotInput() }; cameraMode = 'top'; scene.activeCamera = topCamera; }
-      }
+      // canShootNow gates whether Space is even allowed to start a charge --
+      // off-turn, this is false, so there is nothing later to withhold from
+      // the server: the charge never exists in the first place.
+      const action = controls.keyDown(e, helpOpenRef.current, isMyTurn() && !pendingShot);
       if (action === 'cycle' && isMyTurn() && !pendingShot) {
         cameraMode = cameraMode === 'top' ? 'behind' : 'top';
         scene.activeCamera = cameraMode === 'top' ? topCamera : behindCamera;
       }
     };
-    const onKeyUp = (e: KeyboardEvent) => controls.keyUp(e);
+    const onKeyUp = (e: KeyboardEvent) => {
+      const action = controls.keyUp(e);
+      // Re-validated against the latest snapshot right here, not a stale
+      // flag captured at keydown -- a charge that survived to release still
+      // cannot fire if the turn or shot-pending state changed in between.
+      if (action === 'shoot' && isMyTurn() && !pendingShot) {
+        pendingShot = { at: performance.now(), ...controls.shotInput() };
+        cameraMode = 'top'; scene.activeCamera = topCamera;
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     const clearKeys = () => { controls.clear(); pendingShot = null; };
@@ -87,17 +102,40 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         if (cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
       }
 
-      if (isMyTurn() && snap.turnSessionId !== lastAimedTurnSessionId && snap.balls.length) {
+      // New-shot-opportunity edge: a genuine turn handoff (turnSessionId
+      // changed) OR this player's own repeat turn (same turnSessionId, but
+      // the previous shot just finished moving). Either way, re-aim at the
+      // nearest red and reset power; the player's own prepared tip/spin is
+      // deliberately left alone (see the corrected off-turn spec).
+      const justSettled = previousMoving && !snap.moving;
+      previousMoving = snap.moving;
+      if (isMyTurn() && snap.balls.length && (snap.turnSessionId !== lastAimedTurnSessionId || justSettled)) {
         const cueId = snap.players[snap.turnIndex]?.cueBallId;
         const cue = snap.balls.find(ball => ball.id === cueId);
-        if (cue) { controls.aimAngle = angleToNearestRed(cue, snap.balls); lastAimedTurnSessionId = snap.turnSessionId; }
+        if (cue) {
+          controls.aimAngle = angleToNearestRed(cue, snap.balls);
+          controls.power = DEFAULT_POWER;
+          lastAimedTurnSessionId = snap.turnSessionId;
+        }
       }
 
       if (!GameControls.ownsFocus(helpOpenRef.current)) { controls.clear(); pendingShot = null; }
+      // Defensive cancels for a charge already in progress: losing the turn
+      // or the balls starting to move are both "this shot can no longer
+      // happen" -- never let either silently carry through to a fire.
+      if (!isMyTurn() && controls.charging) controls.cancelCharge();
+      if (snap.moving && controls.charging) controls.cancelCharge();
 
       if (pendingShot && !isMyTurn()) pendingShot = null;
       if (pendingShot && performance.now() - pendingShot.at >= 180) { onShoot(pendingShot); pendingShot = null; }
-      controls.tick(GameControls.ownsFocus(helpOpenRef.current) && isMyTurn() && !pendingShot);
+      // Off-turn, aim/power/shooting are fully inert (canAim=false), but the
+      // viewer can still dial in their own tip/spin to prepare for next time
+      // -- purely local, never touches the active shooter's cue or the
+      // server. canAdjustTip stays gated on focus/phase/not-mid-shot only.
+      const canAimNow = GameControls.ownsFocus(helpOpenRef.current) && isMyTurn() && !pendingShot;
+      const canAdjustTipNow = GameControls.ownsFocus(helpOpenRef.current) && !tearFocusRef.current
+        && snap.phase === 'playing' && (isMyTurn() ? !pendingShot : true);
+      controls.tick(canAimNow, canAdjustTipNow);
       controls.discard();
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
@@ -119,7 +157,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const canGuide = canShowInitialGuide({
         currentTurn: snap.turnSessionId === mySessionId && snap.phase === 'playing', stationary: !snap.moving,
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
-        aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
+        aimMode: true, pendingShot: Boolean(pendingShot),
       });
       if (canGuide && cueBallForDisplay) {
         const now = performance.now();
@@ -139,7 +177,10 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       if (isMyTurn() && cueBallForDisplay) {
         cueIndicator.setEnabled(true);
         const progress = pendingShot ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
-        const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : 0;
+        // While charging, pull the cue back proportionally to the power
+        // gauge; once released, the existing back-then-through animation
+        // (same .08m peak) takes over.
+        const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : controls.chargeBackswing;
         positionCue(cueIndicator, cueBallForDisplay.x, cueBallForDisplay.y, controls.aimAngle, controls.spinTop, controls.spinSide, controls.stroke === 'masse' ? 75*Math.PI/180 : 0, spec.ballRadius, stroke, spec, controls.stroke);
       } else {
         cueIndicator.setEnabled(false);
@@ -152,7 +193,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const turnPlayer = snap.players[snap.turnIndex];
       const mine = turnPlayer?.sessionId === mySessionId;
       onHudUpdate({
-        aimHint: contactHint(cueBallForDisplay, snap.balls, controls.aimAngle, canGuide, spec),
+        aimHint: contactHint(lastGuide, canGuide && Boolean(cueBallForDisplay)),
         cueBallIds: snap.players.map(p => p.cueBallId),
         showAimPanel: canGuide,
         turnRemainingSeconds: snap.deadlineAt === null ? null : Math.max(0, Math.ceil((snap.deadlineAt - snap.serverNow - (Date.now() - snapshotReceivedAt.current)) / 1000)),

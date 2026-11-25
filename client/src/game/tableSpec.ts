@@ -5,7 +5,7 @@ import type { GameMode } from './types';
  * from this instead of hard-coded numbers, so the table a player sees always
  * matches the table the physics simulates. */
 export interface TableSpec {
-  id: 'threecushion' | 'fourball' | 'umbLarge';
+  id: 'threecushion' | 'fourball';
   /** Metres. Width/height are the cushion's inside playing dimensions. */
   width: number;
   height: number;
@@ -14,16 +14,21 @@ export interface TableSpec {
   cushionNoseHeight: number;
 }
 
-// Korean club tables: 3-cushion and 4-ball share the same cushion-to-cushion
-// footprint; only the balls and the cushion profile differ.
+// Korean 4-ball clubs play on the medium ("8-foot") table; 3-cushion is
+// played on the larger UMB/WCBS international table (standard playing
+// surface 2.840m x 1.420m -- same figure the README cites as 2.844x1.422m
+// to within rounding). The two modes are NOT the same footprint: only the
+// ball radius/mass/nose-height convention differed before this was a real
+// mode (see git history for the prior "share the same footprint"
+// simplification this replaces).
 export const TABLE_SPECS: Record<GameMode, TableSpec> = {
   threecushion: {
     id: 'threecushion',
-    width: 2.448,
-    height: 1.224,
+    width: 2.840,
+    height: 1.420,
     ballRadius: 0.0615 / 2,
     ballMass: 0.210,
-    cushionNoseHeight: 0.038,
+    cushionNoseHeight: 0.037,
   },
   fourball: {
     id: 'fourball',
@@ -33,17 +38,6 @@ export const TABLE_SPECS: Record<GameMode, TableSpec> = {
     ballMass: 0.255,
     cushionNoseHeight: 0.040,
   },
-};
-
-/** UMB full-size 3-cushion table. Not offered in the UI; kept for calibration
- * reference and in case a future "large table" mode is added. */
-export const UMB_LARGE_SPEC: TableSpec = {
-  id: 'umbLarge',
-  width: 2.840,
-  height: 1.420,
-  ballRadius: 0.0615 / 2,
-  ballMass: 0.210,
-  cushionNoseHeight: 0.037,
 };
 
 export function ballBounds(spec: TableSpec, radius = spec.ballRadius) {

@@ -10,7 +10,9 @@ const settle = (engine) => { for (let i = 0; i < 20000 && engine.moving; i++) en
 {
   const engine = new BilliardsEngine('threecushion', config);
   settle(engine);
-  engine.balls = [createBall('white', { x: -1, y: 0 })];
+  // step() reads the "opposite cue" ball (yellow) every tick for closest-approach
+  // tracking, even headless -- it must exist or getBall() throws.
+  engine.balls = [createBall('white', { x: -1, y: 0 }), createBall('yellow', { x: 1, y: 0.5 }), createBall('red1', { x: 1, y: -0.5 })];
   assert.equal(engine.shoot({ angleRad: 0, power: 0.7, spinTop: 0, spinSide: 0, mode: 'masse' }), true);
   const cue = engine.balls[0];
   assert.ok(cue.heightVel > 0, 'masse shot gives the cue ball upward velocity');
@@ -31,7 +33,7 @@ const settle = (engine) => { for (let i = 0; i < 20000 && engine.moving; i++) en
 {
   const engine = new BilliardsEngine('threecushion', config);
   settle(engine);
-  engine.balls = [createBall('white', { x: -1, y: 0 })];
+  engine.balls = [createBall('white', { x: -1, y: 0 }), createBall('yellow', { x: 1, y: 0.5 }), createBall('red1', { x: 1, y: -0.5 })];
   assert.equal(engine.shoot({ angleRad: 0, power: 0.7, spinTop: 0, spinSide: 0, mode: 'normal' }), true);
   const cue = engine.balls[0];
   let everAirborne = false;

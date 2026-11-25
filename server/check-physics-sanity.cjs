@@ -9,8 +9,12 @@ function shot(mode, power, spinTop, spinSide, angle, withObject = false) {
   const spec = TABLE_SPECS[mode], radius = spec.ballRadius;
   engine.moving = false;
   const startY = withObject ? -spec.height * .18 : 0;
-  engine.balls = [createBall('white', { x: -spec.width * .3, y: startY }, radius)];
-  if (withObject) engine.balls.push(createBall('red1', { x: -spec.width * .3 + .20, y: startY }, radius));
+  // step()'s per-tick closest-approach tracking reads the "opposite cue"
+  // ball (yellow) and red1 every tick even headless, so both must exist or
+  // getBall() throws; parked in the far corner, clear of these shots' paths.
+  const corner = { x: spec.width / 2 - radius - .01, y: spec.height / 2 - radius - .01 };
+  engine.balls = [createBall('white', { x: -spec.width * .3, y: startY }, radius), createBall('yellow', corner, radius)];
+  engine.balls.push(createBall('red1', withObject ? { x: -spec.width * .3 + .20, y: startY } : { x: corner.x, y: -corner.y }, radius));
   assert(engine.shoot({ angleRad: angle, power, spinTop, spinSide, mode: 'normal' }));
   const cue = engine.balls[0];
   const launch = Math.hypot(cue.vel.x, cue.vel.y);
@@ -19,7 +23,7 @@ function shot(mode, power, spinTop, spinSide, angle, withObject = false) {
     const before = { ...cue.pos };
     engine.step(PHYSICS_DT);
     distance += Math.hypot(cue.pos.x - before.x, cue.pos.y - before.y);
-    if (withObject && !contacted && engine.balls[1].vel.x > .02) {
+    if (withObject && !contacted && engine.getBall('red1').vel.x > .02) {
       contacted = true;
       contactStep = i;
       afterContactSpeed = Math.hypot(cue.vel.x, cue.vel.y);
@@ -32,9 +36,13 @@ function shot(mode, power, spinTop, spinSide, angle, withObject = false) {
   return { launch, distance, contacted, afterContactSpeed, reverse, forward, firstRailY, cue };
 }
 
-const center = shot('threecushion', .55, 0, 0, 0, true);
-const draw = shot('threecushion', .55, -1, 0, 0, true);
-const follow = shot('threecushion', .55, 1, 0, 0, true);
+// Power bumped from .55 to .7 (same recalibrated-speed-curve reason as
+// check-shot-model.cjs): at .55 over this .20m distance, a full draw's
+// backspin now fully arrests the forward roll before contact, so there is
+// nothing left to draw back with.
+const center = shot('threecushion', .7, 0, 0, 0, true);
+const draw = shot('threecushion', .7, -1, 0, 0, true);
+const follow = shot('threecushion', .7, 1, 0, 0, true);
 console.log('center hit: cue speed at contact', center.afterContactSpeed?.toFixed(3), 'm/s');
 console.log('low hit: draw back', draw.reverse);
 console.log('top hit: forward after contact', follow.forward, 'draw reversal', follow.reverse);
@@ -49,8 +57,17 @@ for (const mode of ['fourball', 'threecushion']) {
   const result = shot(mode, 1, 0, 0, .16);
   const circuit = 2 * (TABLE_SPECS[mode].width + TABLE_SPECS[mode].height);
   console.log(mode, '100% center travel:', result.distance.toFixed(3), 'm =', (result.distance / circuit).toFixed(3), 'circuits');
-  // The owner chose the pre-rewrite response over the newer, longer travel.
-  // Lock down its measured circuit distance so future tuning is explicit.
-  const previousCircuits = mode === 'fourball' ? 1.168 : 1.041;
-  assert(Math.abs(result.distance / circuit - previousCircuits) < .03);
+  // Re-baselined twice: first for the corrected full-power cue-tip speed
+  // (~4 m/s, elite-player-measurement calibrated -- see constants.ts's
+  // POWER_CURVE comment), which on its own only reached ~1.0 circuits (a
+  // diagnosed, reported shortfall -- cushion restitution/friction were not
+  // the bottleneck; the cloth's sliding friction re-engaging after every
+  // square-ish cushion bounce was). The product owner then explicitly chose
+  // the 3-4 circuit gameplay target over matching literature friction
+  // values (see constants.ts's SLIDING_FRICTION_*/CUSHION_RESTITUTION_*
+  // comments for the resulting detuned constants), while keeping the ~4 m/s
+  // tip speed unchanged -- travel distance is fixed via rolling/cushion
+  // resistance, not by hitting harder. Locking down this final number.
+  const currentCircuits = mode === 'fourball' ? 3.485 : 3.149;
+  assert(Math.abs(result.distance / circuit - currentCircuits) < .03);
 }
