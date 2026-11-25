@@ -93,7 +93,12 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
       ball.pos = add(ball.pos, scale(ball.vel, dt));
       continue;
     }
-    const slip = {x: ball.vel.x - ball.angular.z*r, y: ball.vel.y + ball.angular.x*r};
+    // Contact point velocity = center velocity + angular x r_contact, with
+    // r_contact = (0,-r,0) pointing down from center to the cloth (Y up,
+    // world Z <-> table y). This sign convention matches a real rolling ball
+    // (and the reference engine); it was inverted here before, which made
+    // every ball visually spin backwards relative to its direction of travel.
+    const slip = {x: ball.vel.x + ball.angular.z*r, y: ball.vel.y - ball.angular.x*r};
     const slipSpeed = length(slip);
     const speed = length(ball.vel);
     if (slipSpeed > SLIP_SPEED_THRESHOLD) {
@@ -108,15 +113,15 @@ export function stepPhysics(balls: Ball[], dt: number, elapsed: number, events: 
       const fx = -slip.x / slipSpeed * decel;
       const fy = -slip.y / slipSpeed * decel;
       ball.vel.x += fx*dt; ball.vel.y += fy*dt;
-      ball.angular.x += 2.5*fy/r*dt;
-      ball.angular.z -= 2.5*fx/r*dt;
+      ball.angular.x -= 2.5*fy/r*dt;
+      ball.angular.z += 2.5*fx/r*dt;
     } else if (speed > STOP_SPEED_EPS) {
       ball.state = 'rolling';
       const decel = ROLLING_FRICTION_MU * GRAVITY;
       const next = Math.max(0, speed - decel*dt);
       ball.vel = scale(ball.vel, next / speed);
-      ball.angular.x = -ball.vel.y/r;
-      ball.angular.z = ball.vel.x/r;
+      ball.angular.x = ball.vel.y/r;
+      ball.angular.z = -ball.vel.x/r;
     } else {
       ball.state = 'stationary';
       ball.vel = {x:0,y:0};

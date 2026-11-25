@@ -148,10 +148,14 @@ export class BilliardsEngine {
     const spinTop = Math.max(-1, Math.min(1, input.spinTop));
     const spinSide = Math.max(-1, Math.min(1, input.spinSide));
     cue.vel = scale(dir, speed * Math.cos(elevation));
+    // The marker's full vertical offset is 0.76 radii. For a solid sphere,
+    // angular impulse / linear impulse gives 5/2 times that offset / radius.
+    // Keep the existing rolling baseline while allowing full draw to reverse spin.
+    const rollRatio = 1 + 2.5 * 0.76 * spinTop;
     cue.angular = {
-      x: -dir.y*speed/cue.radius * (1 + spinTop*0.7) + dir.y*speed/cue.radius*elevation*0.5,
+      x: dir.y*speed/cue.radius * rollRatio - dir.y*speed/cue.radius*elevation*0.5,
       y: spinSide*speed/cue.radius*0.45,
-      z: dir.x*speed/cue.radius * (1 + spinTop*0.7) - dir.x*speed/cue.radius*elevation*0.5,
+      z: -dir.x*speed/cue.radius * rollRatio + dir.x*speed/cue.radius*elevation*0.5,
     };
     cue.state = 'sliding';
     cue.spin = { top: spinTop, side: spinSide };
