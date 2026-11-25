@@ -382,7 +382,10 @@ export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: H
   const verticalSize = portrait ? spec.width : spec.height;
   const horizontalRadius = (horizontalSize + .28) / (2 * Math.tan(camera.fov/2) * aspect);
   const verticalRadius = (verticalSize + .28) / (2 * Math.tan(camera.fov/2));
-  camera.radius = Math.min(5.5, Math.max(base, horizontalRadius, verticalRadius));
+  // Cap raised from 5.5: the larger (UMB) 3-cushion table's diagonal needs a
+  // hair more than 5.5 at the narrowest clamped portrait aspect (.35) to
+  // avoid cropping the far rail.
+  camera.radius = Math.min(6, Math.max(base, horizontalRadius, verticalRadius));
 }
 
 export function cueRailClearance(x: number, z: number, angle: number, top: number, side: number, radius: number, spec: TableSpec): number {
