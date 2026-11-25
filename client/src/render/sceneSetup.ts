@@ -14,7 +14,7 @@ import {
 } from '@babylonjs/core';
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
 import type { InitialTravelGuide } from '../game/initialTravelGuide';
-import { cueTipPosition } from '../game/impactPoint';
+import { cueTipPosition, type ContactFrame } from '../game/impactPoint';
 
 export const CUE_INDICATOR_LENGTH = 1.42;
 const RAIL_HEIGHT = .045;
@@ -395,9 +395,9 @@ export function cueRailClearance(x: number, z: number, angle: number, top: numbe
   return high;
 }
 
-export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0, spec: TableSpec = TABLE_SPECS.threecushion): void {
+export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0, spec: TableSpec = TABLE_SPECS.threecushion, frame: ContactFrame = 'normal'): void {
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  const tip = cueTipPosition(x, z, angle, top, side, radius);
+  const tip = cueTipPosition(x, z, angle, top, side, radius, frame);
   const clearanceKey = `${x}|${z}|${angle}|${top}|${side}|${radius}|${spec.width}`;
   const cached = cueClearanceCache.get(cue);
   const visualElevation = elevation > 0 ? elevation : cached?.key === clearanceKey

@@ -1,6 +1,7 @@
 import { createFourBallBreak, generateBreakPositions } from './breakSetup';
 import { JUMP_LAUNCH_SPEED, MAX_SHOT_SPEED, MAX_SHOT_SIM_SECONDS } from './constants';
 import { createBall, forceSettle, isMoving, stepPhysics, type Ball, type PhysicsEvent } from './physics';
+import { impactPoint, tableImpactPoint, CONTACT_OFFSET_FRACTION } from './impactPoint';
 import { TABLE_SPECS } from './tableSpec';
 import { evaluateFourBallShot, evaluateThreeCushionShot } from './rules';
 import type { GameMode, MatchResult, PlayerConfig, PlayerRuntime, PracticeResult, ShotInput, ShotOutcome } from './types';
@@ -148,15 +149,31 @@ export class BilliardsEngine {
     const spinTop = Math.max(-1, Math.min(1, input.spinTop));
     const spinSide = Math.max(-1, Math.min(1, input.spinSide));
     cue.vel = scale(dir, speed * Math.cos(elevation));
-    // The marker's full vertical offset is 0.76 radii. For a solid sphere,
-    // angular impulse / linear impulse gives 5/2 times that offset / radius.
-    // Keep the existing rolling baseline while allowing full draw to reverse spin.
-    const rollRatio = 1 + 2.5 * 0.76 * spinTop;
-    cue.angular = {
-      x: dir.y*speed/cue.radius * rollRatio - dir.y*speed/cue.radius*elevation*0.5,
-      y: spinSide*speed/cue.radius*0.45,
-      z: -dir.x*speed/cue.radius * rollRatio + dir.x*speed/cue.radius*elevation*0.5,
-    };
+    if (input.mode === 'masse') {
+      const point = tableImpactPoint(spinTop, spinSide, cue.radius);
+      // Delta from a top-center hit: I = 2/5 mr² and Δω = (r × J)/I.
+      // The horizontal axes are fixed to the table; the cue's aim determines J.
+      const horizontal = speed * Math.cos(elevation);
+      const downward = -speed * Math.sin(elevation);
+      const heightDelta = point.y - cue.radius;
+      const torque = 2.5 / (cue.radius * cue.radius);
+      const baseRoll = speed / cue.radius * (1 - elevation * .5);
+      cue.angular = {
+        x: dir.y * baseRoll + torque * (heightDelta * horizontal * dir.y - point.z * downward),
+        y: torque * (point.z * horizontal * dir.x - point.x * horizontal * dir.y),
+        z: -dir.x * baseRoll + torque * (point.x * downward - heightDelta * horizontal * dir.x),
+      };
+    } else {
+      const point = impactPoint(spinTop, spinSide, cue.radius);
+      // Apply the marker's clipped contact offset, not the unclipped inputs.
+      // The cue-relative right axis gives negative yaw for a right-side hit.
+      const rollRatio = 1 + 2.5 * point.vertical / cue.radius;
+      cue.angular = {
+        x: dir.y * speed / cue.radius * rollRatio,
+        y: -point.lateral / (cue.radius * CONTACT_OFFSET_FRACTION) * speed / cue.radius * .45,
+        z: -dir.x * speed / cue.radius * rollRatio,
+      };
+    }
     cue.state = 'sliding';
     cue.spin = { top: spinTop, side: spinSide };
     // A masse/dig shot also hops the cue ball briefly, clearing rails and

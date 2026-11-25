@@ -18,7 +18,7 @@ export const CONTROL_MAP = {
   aim: [
     {keys: pair(CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight), action: '조준 방향'},
     {keys: pair(CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown), action: '파워'},
-    {keys: [CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight].map(display).join(' '), action: '수구 당점: W 위 · S 아래 · A 왼쪽 · D 오른쪽'},
+    {keys: [CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight].map(display).join(' '), action: '당점: 일반은 큐 방향 기준 · 마세는 탑뷰의 테이블 상하좌우 기준'},
     {keys: `${display(CONTROL_KEYS.fine)} + 방향키 / WASD`, action: '정밀 조절'},
     {keys: display(CONTROL_KEYS.shoot), action: '샷'},
   ],
@@ -37,8 +37,12 @@ export class GameControls {
   stroke: StrokeMode = 'normal';
   aimAngle = -Math.PI / 2;
   power = .55;
-  spinTop = 0;
-  spinSide = 0;
+  private contact = { normal: { top: 0, side: 0 }, masse: { top: 0, side: 0 } };
+  private masseSelected = false;
+  get spinTop(): number { return this.contact[this.stroke].top; }
+  set spinTop(value: number) { this.contact[this.stroke].top = value; }
+  get spinSide(): number { return this.contact[this.stroke].side; }
+  set spinSide(value: number) { this.contact[this.stroke].side = value; }
 
   static ownsFocus(helpOpen: boolean): boolean {
     if (helpOpen || document.querySelector('[aria-modal="true"]')) return false;
@@ -53,7 +57,16 @@ export class GameControls {
     if (key.startsWith('arrow') || key === CONTROL_KEYS.shoot) event.preventDefault();
     if (event.repeat) return null;
     if (key === CONTROL_KEYS.cameraPreset) { this.held.clear(); return 'cycle'; }
-    if (key === CONTROL_KEYS.masse) { this.stroke = this.stroke === 'normal' ? 'masse' : 'normal'; return null; }
+    if (key === CONTROL_KEYS.masse) {
+      if (this.stroke === 'normal' && !this.masseSelected) {
+        // The first switch keeps the marker's W/S/A/D coordinates. From then
+        // on, each frame remembers its own point; aim changes never rotate it.
+        this.contact.masse = { ...this.contact.normal };
+        this.masseSelected = true;
+      }
+      this.stroke = this.stroke === 'normal' ? 'masse' : 'normal';
+      return null;
+    }
     if (key === CONTROL_KEYS.tipReset) { this.spinTop = 0; this.spinSide = 0; return null; }
     if (key === CONTROL_KEYS.soloRestart) return this.allowRestart ? 'restart' : null;
     if (key === CONTROL_KEYS.shoot) return 'shoot';

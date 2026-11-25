@@ -5,7 +5,7 @@ import { impactMarker } from '../game/impactPoint';
 export function Hud({ snap }: { snap: HudSnapshot | null }) {
   if (!snap) return null;
 
-  const marker = impactMarker(snap.spinTop, snap.spinSide);
+  const marker = impactMarker(snap.spinTop, snap.spinSide, snap.strokeMode);
   const spinDot = {
     left: `${marker.left}%`,
     top: `${marker.top}%`,
@@ -106,12 +106,13 @@ export function Hud({ snap }: { snap: HudSnapshot | null }) {
               </div>
 
               <div className="hud-spin">
-                <span className="hud-field-label">당점</span>
+                <span className="hud-field-label">당점 · {snap.strokeMode === 'masse' ? '탑뷰 기준' : '큐 기준'}</span>
                 <div className="spin-box">
                   <div className="spin-cross-h" />
                   <div className="spin-cross-v" />
                   <div className="spin-dot" style={spinDot} />
                 </div>
+                <span className="hud-field-label">{snap.strokeMode === 'masse' ? '↑ 상단 쿠션 · → 우측 쿠션' : '↑ 공 위 · → 큐 오른쪽'}</span>
               </div>
 
               {snap.strokeMode === 'masse' && <div className="hud-camera-pill dig-warning">마세 · 큐 75°</div>}
