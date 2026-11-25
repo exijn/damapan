@@ -58,7 +58,15 @@ export function useRoom() {
     let saved: {roomId:string;sessionId:string} | null = null;
     try { saved = JSON.parse(sessionStorage.getItem('damapan-room') || 'null'); } catch { /* old data */ }
     savedSession.current = saved;
-    if (saved) ensureSocket(() => wsRef.current?.send(JSON.stringify({type:'resume', ...saved})));
+    // Cleared up front, not only on success: a resume that fails (room gone,
+    // server restarted) must not leave this stuck in sessionStorage, or every
+    // later load in this tab keeps retrying the same dead room instead of
+    // landing on the home screen. The 'joined' handler re-saves it if resume
+    // actually succeeds.
+    if (saved) {
+      sessionStorage.removeItem('damapan-room');
+      ensureSocket(() => wsRef.current?.send(JSON.stringify({type:'resume', ...saved})));
+    }
   }, [ensureSocket]);
 
   const send = useCallback((msg: ClientMessage) => {
