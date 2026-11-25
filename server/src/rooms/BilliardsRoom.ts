@@ -2,14 +2,14 @@ import type { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 import type { PublicAccount, StoredMatch } from '../accounts/store';
 import { BilliardsEngine } from '../game/engine';
+import { PHYSICS_DT } from '../game/constants';
 import { rollClothTear } from '../game/clothTear';
 import type { GameMode } from '../game/types';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { buildSnapshot, type LobbyPlayer } from './snapshot';
 
 const TICK_MS = 1000 / 30;
-const PHYSICS_SUBSTEP = 1 / 240;
-const MAX_SUBSTEPS_PER_TICK = 16;
+const MAX_SUBSTEPS_PER_TICK = 50;
 export const TURN_SECOND_OPTIONS = [30, 40, 60, 90, 120, 180] as const;
 
 interface Conn {
@@ -32,6 +32,8 @@ export class BilliardsRoom {
   private engine: BilliardsEngine | null = null;
   private phase: 'lobby' | 'playing' | 'finished' = 'lobby';
   private simTimer: ReturnType<typeof setInterval> | null = null;
+  private physicsAccumulator = 0;
+  private lastPhysicsTick = 0;
   private rematchReady = new Set<string>();
   private processedShots = new Set<string>();
   private matchId: string | null = null;
@@ -281,13 +283,17 @@ export class BilliardsRoom {
 
   private startSimLoop(): void {
     this.stopSimLoop();
+    this.physicsAccumulator = 0;
+    this.lastPhysicsTick = performance.now();
     this.simTimer = setInterval(() => {
       if (!this.engine) return;
-      let remaining = TICK_MS / 1000;
+      const now = performance.now();
+      this.physicsAccumulator = Math.min(0.25, this.physicsAccumulator + (now - this.lastPhysicsTick) / 1000);
+      this.lastPhysicsTick = now;
       let steps = 0;
-      while (remaining > 0 && steps < MAX_SUBSTEPS_PER_TICK) {
-        this.engine.step(PHYSICS_SUBSTEP);
-        remaining -= PHYSICS_SUBSTEP;
+      while (this.physicsAccumulator + 1e-12 >= PHYSICS_DT && steps < MAX_SUBSTEPS_PER_TICK) {
+        this.engine.step(PHYSICS_DT);
+        this.physicsAccumulator -= PHYSICS_DT;
         steps += 1;
       }
       this.broadcastSnapshot();

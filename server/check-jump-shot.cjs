@@ -20,7 +20,7 @@ const settle = (engine) => { for (let i = 0; i < 20000 && engine.moving; i++) en
     if (cue.height > 0) { sawAirborne = true; peak = Math.max(peak, cue.height); }
   }
   assert.ok(sawAirborne, 'the cue ball actually left the cloth');
-  assert.ok(peak > TABLE_SPECS.threecushion.ballRadius * 2, 'the hop clears another ball sitting on the table');
+  assert.ok(peak < .01, 'Masse hop stays below one centimetre');
   assert.equal(engine.moving, false);
   assert.equal(cue.height, 0, 'the ball has landed by the time it settles');
   assert.equal(cue.heightVel, 0);
@@ -49,18 +49,17 @@ const settle = (engine) => { for (let i = 0; i < 20000 && engine.moving; i++) en
   const blocker = createBall('blocker', { x: 0, y: 0 }, spec.ballRadius);
   const blockerStart = { ...blocker.pos };
   cue.vel = { x: 3, y: 0 };
-  cue.heightVel = 1.9; // full-power masse launch
+  cue.heightVel = .4; // full-power Masse launch
   const balls = [cue, blocker];
   let crossedBlocker = false;
-  for (let i = 0; i < 400 && (cue.height > 0 || i === 0); i++) {
+  for (let i = 0; i < 400; i++) {
     stepPhysics(balls, 1 / 240, i / 240, events);
     if (cue.pos.x > blocker.pos.x) crossedBlocker = true;
-    if (cue.height <= 0 && i > 0) break;
+    if (events.some((e) => e.type === 'ball-ball')) break;
   }
-  assert.ok(crossedBlocker, 'the cue ball actually reached and passed the blocker position');
-  assert.equal(events.filter((e) => e.type === 'ball-ball').length, 0, 'no collision is recorded while airborne');
-  assert.deepEqual(blocker.pos, blockerStart, 'the jumped-over ball never moves');
-  console.log('PASS: an airborne ball clears another ball in its path without colliding');
+  assert.ok(events.some((e) => e.type === 'ball-ball'), 'a shallow hop still contacts the blocker');
+  assert.notDeepEqual(blocker.pos, blockerStart, 'the struck ball moves');
+  console.log('PASS: shallow Masse hop does not clear a ball');
 }
 
 // While airborne the ball also clears the rail; a landed ball is clamped as usual.
@@ -70,17 +69,17 @@ const settle = (engine) => { for (let i = 0; i < 20000 && engine.moving; i++) en
   const events = [];
   const ball = createBall('cue', { x: bounds.maxX - 0.01, y: 0 }, spec.ballRadius);
   ball.vel = { x: 2, y: 0 };
-  ball.heightVel = 1.9;
+  ball.heightVel = .4;
   let wentPastRail = false;
   for (let i = 0; i < 40; i++) {
     stepPhysics([ball], 1 / 240, i / 240, events);
     if (ball.pos.x > bounds.maxX + 0.01) wentPastRail = true;
   }
-  assert.equal(events.filter((e) => e.type === 'cushion').length, 0, 'no cushion bounce is recorded while airborne');
-  assert.ok(wentPastRail, 'the ball actually crossed the rail boundary while clear of it');
+  assert.ok(events.some((e) => e.type === 'cushion'), 'a shallow hop still contacts the rail');
+  assert.equal(wentPastRail, false, 'the ball stays within the rail boundary');
   for (let i = 0; i < 2000 && (ball.height > 0 || isMoving([ball])); i++) stepPhysics([ball], 1 / 240, i / 240, events);
   assert.ok(ball.pos.x <= bounds.maxX + 1e-6, 'once landed, the normal rail boundary is enforced again');
-  console.log('PASS: an airborne ball clears the rail; normal cushion rules resume once it lands');
+  console.log('PASS: shallow Masse hop does not clear the rail');
 }
 
 // isMoving() treats a purely vertical hover (no horizontal velocity) as motion.

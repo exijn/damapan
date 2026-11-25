@@ -110,7 +110,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
       updateInitialGuide(aimGuide, aimGuideContinuation, canGuide && cueBallForDisplay ? initialTravelGuide(
-        cueBallForDisplay, snap.balls, controls.aimAngle, spec,
+        cueBallForDisplay, snap.balls, controls.aimAngle, spec, 10, controls.spinSide, controls.power, controls.spinTop,
       ) : null);
 
       if (isMyTurn() && cueBallForDisplay) {
