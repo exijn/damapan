@@ -77,19 +77,26 @@ export const CUE_END_MASS = 0.012; // kg
 export const CUE_END_INERTIA_COEFF = 1 / 3;
 
 // --- Power -> cue-tip speed curve ---
-// Power keeps its existing 0..1 UI meaning, but is now mapped non-linearly so
-// low power is easy to feather and full power drives a multi-lap shot like
-// K2Bil instead of the old flat power*5.2 m/s. Calibrated against K2Bil free
-// play (see server/check-k2bil-calibration.cjs) rather than tuned by feel
-// alone: full power should carry a stop-shot cue ball roughly 3-4 table
-// perimeters before it dies.
+// Power keeps its existing 0..1 UI meaning, mapped non-linearly so low power
+// is easy to feather while full power still drives a multi-lap shot. The
+// ceiling is calibrated against real cue-tip speed measurements, not just
+// feel or table-circuit count: Kornfeind et al. 2015 (20 elite pool players)
+// measured max follow/draw cue-tip speeds around 4.5 m/s; a snooker-player
+// case study ("Acquiring Expertise in Precision Sport") saw ~4.0 m/s on a
+// strong backspin shot and ~2.6-3.0 m/s on stun/stop shots. Full power here
+// targets ~4.0 m/s (elite full-stroke), with 4.5 m/s treated as a ceiling,
+// not a target to exceed. The previous curve topped out at 11 m/s cue speed
+// (~14 m/s cue-ball speed after the tip-impact gain) -- roughly 3x a
+// realistic hard shot. Table-circuit count (see server/check-distance.cjs)
+// is tuned by the cushion/cloth constants at this corrected speed, not by
+// inflating the cue speed itself.
 const POWER_CURVE: [number, number][] = [
-  [0, 0.15],
-  [0.06, 1],
-  [0.20, 2],
-  [0.50, 4],
-  [0.75, 7],
-  [1, 11],
+  [0, 0.055],
+  [0.06, 0.36],
+  [0.20, 0.73],
+  [0.50, 1.45],
+  [0.75, 2.55],
+  [1, 4.0],
 ];
 export function mapPowerToCueSpeed(power: number): number {
   const p = Math.max(0, Math.min(1, power));
