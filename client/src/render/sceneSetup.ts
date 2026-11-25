@@ -47,6 +47,7 @@ export interface TableScene {
   ballMeshes: Map<string, Mesh>;
   cueIndicator: TransformNode;
   aimGuide: TransformNode;
+  aimGuideContinuation: TransformNode;
   tearMesh: TransformNode;
   topCamera: ArcRotateCamera;
   behindCamera: UniversalCamera;
@@ -260,22 +261,43 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   cuePart('butt-end-ring', 1.403, 1.410, .032, .032, new Color3(.54, .47, .33));
   cuePart('rubber-bumper', 1.410, CUE_INDICATOR_LENGTH, .032, .030, new Color3(.075, .073, .068));
 
+  // Two parallel tracks spaced a ball-diameter apart (not one thin centerline)
+  // so the guide reads as the actual corridor the cue ball's edges sweep.
   const aimGuide = new TransformNode('approximate-initial-path', scene);
-  for (const [name, width, color, alpha, y] of [
-    ['path-outline', .014, new Color3(.025, .07, .07), .7, 0],
-    ['path-center', .007, new Color3(.86, .91, .83), .82, .0015],
-  ] as const) {
-    const material = new StandardMaterial(`${name}-material`, scene);
-    material.emissiveColor = color;
-    material.disableLighting = true;
-    material.alpha = alpha;
-    const strip = MeshBuilder.CreateBox(name, {width: 1, height: .0007, depth: width}, scene);
-    strip.position.y = y;
-    strip.material = material;
-    strip.isPickable = false;
-    strip.parent = aimGuide;
+  for (const side of [-1, 1] as const) {
+    for (const [name, width, color, alpha, y] of [
+      ['path-outline', .012, new Color3(.025, .07, .07), .6, 0],
+      ['path-center', .006, new Color3(.86, .91, .83), .85, .0015],
+    ] as const) {
+      const material = new StandardMaterial(`${name}-${side}-material`, scene);
+      material.emissiveColor = color;
+      material.disableLighting = true;
+      material.alpha = alpha;
+      const strip = MeshBuilder.CreateBox(`${name}-${side}`, {width: 1, height: .0007, depth: width}, scene);
+      strip.position.set(0, y, side * spec.ballRadius);
+      strip.material = material;
+      strip.isPickable = false;
+      strip.parent = aimGuide;
+    }
   }
   aimGuide.setEnabled(false);
+
+  // Short, dimmer continuation past a rail contact only (see initialTravelGuide) --
+  // same two-track shape, faded, so it reads as an approximate hint rather
+  // than a continuation of the confirmed path.
+  const aimGuideContinuation = new TransformNode('approximate-continuation-path', scene);
+  for (const side of [-1, 1] as const) {
+    const material = new StandardMaterial(`path-continuation-${side}-material`, scene);
+    material.emissiveColor = new Color3(.78, .83, .76);
+    material.disableLighting = true;
+    material.alpha = .35;
+    const strip = MeshBuilder.CreateBox(`path-continuation-${side}`, {width: 1, height: .0007, depth: .006}, scene);
+    strip.position.set(0, .0015, side * spec.ballRadius);
+    strip.material = material;
+    strip.isPickable = false;
+    strip.parent = aimGuideContinuation;
+  }
+  aimGuideContinuation.setEnabled(false);
 
   // Visual only: a layered cloth split, never part of the physics meshes.
   const tearMesh = new TransformNode('cloth-tear', scene);
@@ -322,16 +344,22 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
 
   scene.activeCamera = topCamera;
 
-  return { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera };
+  return { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, tearMesh, topCamera, behindCamera };
 }
 
-export function updateInitialGuide(mesh: TransformNode, guide: InitialTravelGuide | null): void {
-  mesh.setEnabled(guide !== null);
-  if (!guide) return;
-  const dx = guide.end.x - guide.start.x, dz = guide.end.y - guide.start.y;
-  mesh.position.set((guide.start.x + guide.end.x) / 2, .008, (guide.start.y + guide.end.y) / 2);
+function placeGuideSegment(mesh: TransformNode, from: { x: number; y: number }, to: { x: number; y: number }): void {
+  const dx = to.x - from.x, dz = to.y - from.y;
+  mesh.setEnabled(true);
+  mesh.position.set((from.x + to.x) / 2, .008, (from.y + to.y) / 2);
   mesh.rotation.y = -Math.atan2(dz, dx);
   mesh.scaling.x = Math.hypot(dx, dz);
+}
+
+export function updateInitialGuide(mesh: TransformNode, continuationMesh: TransformNode, guide: InitialTravelGuide | null): void {
+  if (!guide) { mesh.setEnabled(false); continuationMesh.setEnabled(false); return; }
+  placeGuideSegment(mesh, guide.start, guide.end);
+  if (guide.continuation) placeGuideSegment(continuationMesh, guide.end, guide.continuation);
+  else continuationMesh.setEnabled(false);
 }
 
 export function updateTearVisual(root: TransformNode, tear: {x:number;y:number;serial:number} | null, now: number, started: {serial:number;at:number}): void {

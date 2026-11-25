@@ -170,7 +170,7 @@ export class BilliardsEngine {
       const rollRatio = 1 + 2.5 * point.vertical / cue.radius;
       cue.angular = {
         x: dir.y * speed / cue.radius * rollRatio,
-        y: -point.lateral / (cue.radius * CONTACT_OFFSET_FRACTION) * speed / cue.radius * .45,
+        y: point.lateral / (cue.radius * CONTACT_OFFSET_FRACTION) * speed / cue.radius * .45,
         z: -dir.x * speed / cue.radius * rollRatio,
       };
     }

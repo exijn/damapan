@@ -31,7 +31,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     if (!canvas) return;
 
     const spec = TABLE_SPECS[snapshot.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, tearMesh, topCamera, behindCamera } = buildTableScene(
       canvas,
       snapshotRef.current.balls.map((b) => b.id),
       spec,
@@ -100,7 +100,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
         aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
-      updateInitialGuide(aimGuide, canGuide && cueBallForDisplay ? initialTravelGuide(
+      updateInitialGuide(aimGuide, aimGuideContinuation, canGuide && cueBallForDisplay ? initialTravelGuide(
         cueBallForDisplay, snap.balls, controls.aimAngle, spec,
       ) : null);
 

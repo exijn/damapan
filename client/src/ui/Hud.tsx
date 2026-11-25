@@ -137,19 +137,21 @@ function PlayerPlate({ index, snap, align, emote }: { index: number; snap: HudSn
   const showFinishHint = snap.mode === 'fourball';
   return (
     <div className={`player-plate ${snap.turnIndex === index ? 'active' : ''} ${snap.forfeited[index] ? 'forfeited' : ''} ${align === 'right' ? 'align-right' : ''}`}>
-      <span className="player-plate-name">
-        <Avatar seed={snap.avatarIds[index] ?? snap.playerNames[index] + index} size={42} />
-        <i className={`score-ball ${snap.cueBallIds[index] === 'yellow' ? 'yellow' : 'white'}`} />
-        {snap.playerNames[index]}
-      </span>
-      <span className={`player-plate-score ${snap.scores[index] < 0 ? 'negative' : ''}`}>
-        <span key={snap.scores[index]} className="score-digit">{snap.scores[index]}</span>
-        <span className="player-plate-target">/{snap.targets[index]}</span>
-      </span>
-      {snap.forfeited[index] && <span className="player-plate-finish">몰수패 · 턴 제외</span>}
-      {showFinishHint && (
-        <span className={`player-plate-finish ${snap.reachedTarget[index] ? 'ready' : ''}`}>◇ {snap.reachedTarget[index] ? '마무리' : '목표 후'} · 쿠션 {finishMin}+</span>
-      )}
+      <Avatar seed={snap.avatarIds[index] ?? snap.playerNames[index] + index} className="player-plate-avatar" />
+      <div className="player-plate-body">
+        <span className="player-plate-name">
+          <i className={`score-ball ${snap.cueBallIds[index] === 'yellow' ? 'yellow' : 'white'}`} />
+          {snap.playerNames[index]}
+        </span>
+        <span className={`player-plate-score ${snap.scores[index] < 0 ? 'negative' : ''}`}>
+          <span key={snap.scores[index]} className="score-digit">{snap.scores[index]}</span>
+          <span className="player-plate-target">/{snap.targets[index]}</span>
+        </span>
+        {snap.forfeited[index] && <span className="player-plate-finish">몰수패 · 턴 제외</span>}
+        {showFinishHint && (
+          <span className={`player-plate-finish ${snap.reachedTarget[index] ? 'ready' : ''}`}>◇ {snap.reachedTarget[index] ? '마무리' : '목표 후'} · 쿠션 {finishMin}+</span>
+        )}
+      </div>
       {emote && <div className="player-plate-emote"><EmoteBubble key={emote.serial} text={emote.text} onDone={emote.onDone} /></div>}
     </div>
   );

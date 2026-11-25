@@ -61,11 +61,16 @@ const cueBall={id:'white',x:0,y:0};
 const ball={id:'red1',x:.4,y:0};
 const hit=initialTravelGuide(cueBall,[cueBall,ball],0,spec);
 assert.equal(hit.first,'ball');assert.ok(Math.abs(hit.end.x-(.4-2*spec.ballRadius))<1e-9);
+assert.equal(hit.continuation,null,'no continuation guessed past a ball contact');
 const blocked=initialTravelGuide(cueBall,[cueBall,{id:'yellow',x:.2,y:0},ball],0,spec);
 assert.equal(blocked.first,'ball');assert.ok(blocked.end.x<hit.end.x,'first ball blocks later ball');
 const rail=initialTravelGuide({id:'white',x:spec.width/2-spec.ballRadius-.05,y:0},[],0,spec);
 assert.equal(rail.first,'rail');assert.ok(Math.abs(rail.end.x-(spec.width/2-spec.ballRadius))<1e-9);
-const limit=initialTravelGuide(cueBall,[],0,spec);assert.equal(limit.first,'limit');assert.ok(limit.end.x<=.85);
+assert.ok(rail.continuation && rail.continuation.x<rail.end.x,'reflects back from the rail it hit');
+const open=initialTravelGuide(cueBall,[],0,spec);
+assert.equal(open.first,'rail',`default reach must extend to the actual rail, not an arbitrary preview cap`);
+assert.ok(Math.abs(open.end.x-(spec.width/2-spec.ballRadius))<1e-9);
+const limit=initialTravelGuide(cueBall,[],0,spec,.5);assert.equal(limit.first,'limit');assert.ok(limit.end.x<=.5+1e-9);
 for (const physics of [clientPhysics,serverPhysics]) for (const side of [-1,1]) for (const railCase of [
   {name:'right',pos:{x:spec.width/2-spec.ballRadius-.001,y:0},vel:{x:1,y:0},axis:'y',sign:1},
   {name:'left',pos:{x:-spec.width/2+spec.ballRadius+.001,y:0},vel:{x:-1,y:0},axis:'y',sign:-1},

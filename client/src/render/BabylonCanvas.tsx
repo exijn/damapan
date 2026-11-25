@@ -61,7 +61,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     if (!canvas) return;
 
     const spec = TABLE_SPECS[engine.mode];
-    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, tearMesh, topCamera, behindCamera } = buildTableScene(
+    const { babylonEngine, scene, ballMeshes, cueIndicator, aimGuide, aimGuideContinuation, tearMesh, topCamera, behindCamera } = buildTableScene(
       canvas,
       engine.balls.map((b) => b.id),
       spec,
@@ -166,7 +166,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         inputAvailable: GameControls.ownsFocus(helpOpenRef.current),
         aimMode: true, normalShot: controls.stroke === 'normal', pendingShot: Boolean(pendingShot),
       });
-      updateInitialGuide(aimGuide, canGuide ? initialTravelGuide(
+      updateInitialGuide(aimGuide, aimGuideContinuation, canGuide ? initialTravelGuide(
         {id: cueBall.id, x: cueBall.pos.x, y: cueBall.pos.y},
         engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})), controls.aimAngle, spec,
       ) : null);
