@@ -65,30 +65,29 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   const babylonEngine = new Engine(canvas, true, { stencil: true });
   const scene = new Scene(babylonEngine);
 
-  const roomColor = new Color3(0.16, 0.15, 0.13);
+  const roomColor = new Color3(0.26, 0.17, 0.14);
   scene.clearColor.set(roomColor.r, roomColor.g, roomColor.b, 1);
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = roomColor;
   scene.fogStart = 3.5;
   scene.fogEnd = 10.5;
 
-  // dim overall fill so the room reads as a dark practice room, then a warm
-  // lamp hung over the table does the actual work — mood over flat brightness.
-  // The fog range stays wide enough that the back wall/bench are still
-  // visible, not swallowed into a black void.
+  // brighter, warmer brick-hall ambiance (K2-Bil reference) instead of a dark
+  // spotlit room — fill carries most of the brightness, lamp adds warmth over
+  // the table without dominating.
   const fill = new HemisphericLight('fill', new Vector3(0.15, 1, 0.1), scene);
-  fill.intensity = 0.45;
-  fill.diffuse = new Color3(0.6, 0.57, 0.52);
-  fill.groundColor = new Color3(0.05, 0.045, 0.04);
+  fill.intensity = 0.72;
+  fill.diffuse = new Color3(0.72, 0.66, 0.58);
+  fill.groundColor = new Color3(0.1, 0.08, 0.07);
 
   const lamp = new PointLight('lamp', new Vector3(0, 1.6, 0), scene);
-  lamp.intensity = 1.35;
+  lamp.intensity = 1.1;
   lamp.diffuse = new Color3(1, 0.89, 0.72);
   lamp.range = 5.2;
 
-  // large dim floor so the room never reads as an empty void, even from low cue-view angles
+  // large floor so the room never reads as an empty void, even from low cue-view angles
   const floorMat = new StandardMaterial('floor', scene);
-  floorMat.diffuseColor = new Color3(0.24, 0.215, 0.18);
+  floorMat.diffuseColor = new Color3(0.3, 0.29, 0.28);
   floorMat.specularColor = new Color3(0.03, 0.03, 0.03);
   const floor = MeshBuilder.CreateGround('floor', { width: 14, height: 14 }, scene);
   floor.position.y = -0.78;
@@ -97,13 +96,13 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   // --- table ---
   const isMedium = spec.width === TABLE_SPECS.fourball.width;
   const cloth = new StandardMaterial('cloth', scene);
-  cloth.diffuseColor = isMedium ? new Color3(.045, .31, .19) : new Color3(.045, .19, .47);
+  cloth.diffuseColor = new Color3(.045, .19, .47);
   cloth.specularColor = new Color3(.018, .025, .035);
   const ground = MeshBuilder.CreateGround('table-cloth', { width: TABLE_WIDTH, height: TABLE_HEIGHT }, scene);
   ground.material = cloth;
 
   const cushionMat = new StandardMaterial('cushion-cloth', scene);
-  cushionMat.diffuseColor = isMedium ? new Color3(.03, .24, .15) : new Color3(.028, .15, .37);
+  cushionMat.diffuseColor = new Color3(.028, .15, .37);
   cushionMat.specularColor = new Color3(.025, .035, .045);
   // The inner edge of each cushion is exactly the physics boundary. Its soft
   // rounded shoulder rises outside play, before the wooden rail begins.
@@ -130,18 +129,18 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   }
 
   const railMat = new StandardMaterial('rail', scene);
-  railMat.diffuseColor = isMedium ? new Color3(.12, .085, .065) : new Color3(.055, .066, .082);
+  railMat.diffuseColor = new Color3(.30, .19, .11);
   railMat.specularColor = new Color3(.19, .17, .15);
   railMat.specularPower = 72;
   const capMat = new StandardMaterial('rail-cap', scene);
-  capMat.diffuseColor = isMedium ? new Color3(.23, .15, .10) : new Color3(.10, .12, .15);
+  capMat.diffuseColor = new Color3(.38, .25, .14);
   capMat.specularColor = new Color3(.27, .27, .25);
   capMat.specularPower = 88;
   const accentMat = new StandardMaterial('frame-accent', scene);
-  accentMat.diffuseColor = isMedium ? new Color3(.42, .35, .24) : new Color3(.27, .34, .39);
+  accentMat.diffuseColor = new Color3(.48, .38, .22);
   accentMat.specularColor = new Color3(.38, .39, .38);
   const frameMat = new StandardMaterial('cabinet', scene);
-  frameMat.diffuseColor = isMedium ? new Color3(.11, .085, .075) : new Color3(.055, .065, .083);
+  frameMat.diffuseColor = new Color3(.16, .11, .08);
   const wood = frameMat;
   const box = (name: string, w: number, h: number, d: number, x: number, y: number, z: number, mat: StandardMaterial) => {
     const m = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
@@ -165,8 +164,8 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
     box('short-inlay', .009, .006, TABLE_HEIGHT + RAIL_SETBACK * 2, sign * (outerX - .006), .039, 0, accentMat);
   }
   const sightMat = new StandardMaterial('pearl-sight', scene);
-  sightMat.diffuseColor = isMedium ? new Color3(.82, .78, .64) : new Color3(.75, .82, .85);
-  sightMat.emissiveColor = isMedium ? new Color3(.13, .12, .09) : new Color3(.10, .13, .15);
+  sightMat.diffuseColor = new Color3(.82, .78, .64);
+  sightMat.emissiveColor = new Color3(.13, .12, .09);
   for (const sign of [-1, 1]) {
     for (let index = 1; index < 8; index++) {
       const sight = box('long-rail-diamond', .010, .0015, .010, -TABLE_WIDTH / 2 + TABLE_WIDTH * index / 8, .046, sign * (TABLE_HEIGHT / 2 + RAIL_SETBACK + railThickness * .56), sightMat);
@@ -180,7 +179,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   const bedHeight = isMedium ? .16 : .19;
   box('slate-bed-and-frame', outerX * 2 + .024, bedHeight, outerZ * 2 + .024, 0, -.005 - bedHeight / 2, 0, frameMat);
   const apronMat = new StandardMaterial('side-apron', scene);
-  apronMat.diffuseColor = isMedium ? new Color3(.085, .067, .064) : new Color3(.045, .057, .077);
+  apronMat.diffuseColor = new Color3(.11, .075, .055);
   for (const sign of [-1, 1]) {
     box('long-apron', outerX * 2 + .024, .14, .035, 0, -.20, sign * (outerZ + .006), apronMat);
     box('short-apron', .035, .14, outerZ * 2, sign * (outerX + .006), -.20, 0, apronMat);
@@ -210,7 +209,7 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   shadow.position.y = -0.777;
   shadow.material = contact;
   const wall = new StandardMaterial('wall', scene);
-  wall.diffuseColor = new Color3(0.28, 0.25, 0.21);
+  wall.diffuseColor = new Color3(0.42, 0.22, 0.16);
   // Leave enough clearance for the farthest free-camera orbit and pan.
   box('back-wall', 13, 3.6, 0.12, 0, 1, -6.5, wall);
   box('side-wall', 0.12, 3.6, 13, -6.5, 1, 0, wall);
@@ -418,7 +417,6 @@ export function positionCue(cue: TransformNode, x: number, z: number, angle: num
 export function updateBehindCamera(camera: UniversalCamera, cueBallX: number, cueBallY: number, aimAngle: number): void {
   const dirX = Math.cos(aimAngle);
   const dirY = Math.sin(aimAngle);
-  const sideX = -dirY, sideY = dirX;
-  camera.position.set(cueBallX - dirX * BEHIND_DISTANCE + sideX * .32, BEHIND_HEIGHT, cueBallY - dirY * BEHIND_DISTANCE + sideY * .32);
-  camera.setTarget(new Vector3((cueBallX + dirX * LOOK_AHEAD_DISTANCE) * .25, LOOK_AHEAD_HEIGHT, (cueBallY + dirY * LOOK_AHEAD_DISTANCE) * .25));
+  camera.position.set(cueBallX - dirX * BEHIND_DISTANCE, BEHIND_HEIGHT, cueBallY - dirY * BEHIND_DISTANCE);
+  camera.setTarget(new Vector3(cueBallX + dirX * LOOK_AHEAD_DISTANCE, LOOK_AHEAD_HEIGHT, cueBallY + dirY * LOOK_AHEAD_DISTANCE));
 }
