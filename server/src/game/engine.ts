@@ -281,9 +281,10 @@ export class BilliardsEngine {
     if (this.mode === 'fourball') {
       const result = evaluateFourBallShot(this.events, shooterCue, oppositeCue, [RED1, RED2]);
       if (result.foul) {
-        if (this.backPenalty && !player.everScored) player.score -= 1;
+        const deduction = this.backPenalty && !player.everScored ? -1 : 0;
+        player.score += deduction;
         if (this.practice) player.cueBallId = oppositeCue;
-        this.lastOutcome = { kind: 'foul', message: `${player.config.name} 파울 (상대 수구 접촉)${this.practice ? ` · 다음은 ${oppositeCue === WHITE ? '흰' : '노란'} 수구` : ' - 턴 교대'}` };
+        this.lastOutcome = { kind: 'foul', scoreDelta: deduction, message: `${player.config.name} 파울${deduction ? ' · -1' : ''}${this.practice ? ` · 다음은 ${oppositeCue === WHITE ? '흰' : '노란'} 수구` : ' · 턴 교대'}` };
         if (!this.practice) this.advanceTurn();
       } else if (result.scored) {
         player.score += 1;
@@ -311,7 +312,11 @@ export class BilliardsEngine {
     } else {
       const targets: [string, string] = [oppositeCue, RED1];
       const result = evaluateThreeCushionShot(this.events, shooterCue, targets);
-      if (result.scored) {
+      if (result.foul) {
+        if (this.practice) player.cueBallId = oppositeCue;
+        this.lastOutcome = { kind: 'foul', scoreDelta: 0, message: `${player.config.name} 파울 · 목적구 미접촉` };
+        if (!this.practice) this.advanceTurn();
+      } else if (result.scored) {
         player.score += 1;
         player.everScored = true;
         if (player.score >= player.config.targetScore) {

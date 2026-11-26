@@ -124,6 +124,48 @@
   gap: 5px;
 }
 .game-root .hud-banner, .game-root .hud-outcome { border-radius: 5px; text-align: right; }
+.game-root .hud-next-player { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; opacity: .78; }
+.game-root .shot-contact-feedback {
+  position: absolute;
+  z-index: 15;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  color: #f8efd7;
+}
+.game-root .shot-contact-ring {
+  position: absolute;
+  left: -17px;
+  top: -17px;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #dbeed0;
+  border-radius: 50%;
+  box-shadow: 0 0 12px #e6f6dc8c;
+  animation: contact-ring .38s ease-out both;
+}
+.game-root .shot-contact-feedback.foul .shot-contact-ring { border-color: #ff987c; box-shadow: 0 0 12px #ff987c9c; }
+.game-root .shot-contact-feedback.score .shot-contact-ring { border-color: #ffd474; box-shadow: 0 0 14px #ffd474ba; }
+.game-root .shot-contact-label {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  width: max-content;
+  max-width: 140px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #17271ee8;
+  border: 1px solid #d4c89b;
+  color: #fff6d8;
+  font-weight: 800;
+  font-size: 16px;
+  text-shadow: 0 1px 2px #000;
+  animation: contact-label 1.3s ease-out both;
+}
+.game-root .shot-contact-feedback.foul .shot-contact-label { color: #ffb09b; }
+@keyframes contact-ring { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
+@keyframes contact-label { 0% { opacity: 0; translate: 0 5px; } 12%, 75% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -10px; } }
 .game-actions {
   position: absolute;
   z-index: 24;
@@ -268,4 +310,43 @@
   .game-root .player-plate-finish { font-size: 8px; }
   .game-root .hud-mode-pill { font-size: 10px; padding: 3px 5px; }
   .game-root .contact-panel { width: 104px; }
+}
+
+/* Match increment: compact portrait rail leaves the playfield visually central. */
+@media (min-width: 721px) {
+  .game-root .hud-top { display: block !important; padding: 0; }
+  .game-root .scoreboard {
+    position: absolute;
+    top: 58px;
+    left: 14px;
+    display: flex;
+    flex-direction: column;
+    width: 178px;
+    max-height: calc(100vh - 160px);
+    overflow: visible;
+    gap: 5px;
+    padding: 6px;
+    background: #17241df0;
+    border-color: #72836b;
+    border-radius: 12px;
+  }
+  .game-root .scoreboard .player-plate,
+  .game-root .scoreboard.players-3 .player-plate,
+  .game-root .scoreboard.players-4 .player-plate {
+    flex: none;
+    width: 164px;
+    min-height: 66px;
+    gap: 7px;
+    padding: 5px;
+  }
+  .game-root .player-plate-avatar,
+  .game-root .scoreboard.players-3 .player-plate-avatar,
+  .game-root .scoreboard.players-4 .player-plate-avatar { width: 54px !important; height: 54px !important; }
+  .game-root .player-plate-score { font-size: 23px; }
+  .game-root .hud-center-top { position: absolute; top: 53px; right: 16px; margin: 0; }
+  .game-root .hud-center { top: 54px; left: 50%; right: auto; transform: translateX(-50%); align-items: center; max-width: 330px; }
+  .game-root .hud-banner, .game-root .hud-outcome { text-align: center; }
+  .game-root .turn-clock { font-size: 27px; font-weight: 800; }
+  .game-root .player-plate-emote,
+  .game-root .scoreboard .player-plate:nth-last-child(-n + 2) .player-plate-emote { left: calc(100% + 10px); right: auto; top: 0; }
 }

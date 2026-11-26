@@ -26,6 +26,9 @@ export function Hud({ snap, emote }: { snap: HudSnapshot | null; emote?: HudEmot
 
   return (
     <div className="hud">
+      {snap.contactFeedback && <div key={snap.contactFeedback.serial} className={`shot-contact-feedback ${snap.contactFeedback.kind}`} style={{left:snap.contactFeedback.x, top:snap.contactFeedback.y}} aria-live={snap.contactFeedback.label ? 'polite' : 'off'}>
+        <span className="shot-contact-ring" />{snap.contactFeedback.label && <span className="shot-contact-label">{snap.contactFeedback.label}</span>}
+      </div>}
       {snap.breakCountdown !== null && (
         <div className="break-countdown-overlay" role="status" aria-live="polite">
           <div key={snap.breakCountdown} className="break-countdown-number">{snap.breakCountdown}</div>
@@ -61,6 +64,7 @@ export function Hud({ snap, emote }: { snap: HudSnapshot | null; emote?: HudEmot
             <div className="hud-banner">
               {snap.turnName} 차례
               {snap.moving && <span className="hud-moving"> · 공 이동 중</span>}
+              {snap.playerNames.length > 1 && <span className="hud-next-player">다음 · {snap.playerNames[(snap.turnIndex + 1) % snap.playerNames.length]}</span>}
             </div>
           )}
 
@@ -101,7 +105,7 @@ export function Hud({ snap, emote }: { snap: HudSnapshot | null; emote?: HudEmot
             <div className="contact-panel-caption">첫 접촉 없음</div>
           </>
         )}
-        <div className="contact-panel-note">첫 쿠션 전 초기 방향 기준 · 회전 이후 경로 제외</div>
+        <div className="contact-panel-note">현재 당점과 파워로 예측한 첫 접촉</div>
       </div>}
       <div className="hud-dock">
         <div className="hud-dock-row">
@@ -145,7 +149,7 @@ function PlayerPlate({ index, snap, align, emote }: { index: number; snap: HudSn
         </span>
         <span className={`player-plate-score ${snap.scores[index] < 0 ? 'negative' : ''}`}>
           <span key={snap.scores[index]} className="score-digit">{snap.scores[index]}</span>
-          <span className="player-plate-target">/{snap.targets[index]}</span>
+          {snap.mode === 'fourball' && <span className="player-plate-target">/{snap.targets[index]}</span>}
         </span>
         {snap.forfeited[index] && <span className="player-plate-finish">몰수패 · 턴 제외</span>}
         {showFinishHint && (

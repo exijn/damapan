@@ -31,7 +31,7 @@ export interface ShotInput {
 export type ShotOutcome =
   | { kind: 'score'; message: string }
   | { kind: 'finish-win'; message: string }
-  | { kind: 'foul'; message: string }
+  | { kind: 'foul'; message: string; scoreDelta?: number }
   | { kind: 'miss'; message: string }
   | { kind: 'cloth-tear'; message: string };
 

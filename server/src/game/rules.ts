@@ -30,13 +30,14 @@ export function evaluateFourBallShot(
 
   return {
     scored: !touchedOpponentCue && contactedReds.size === 2,
-    foul: touchedOpponentCue,
+    foul: touchedOpponentCue || contactedReds.size === 0,
     cushionCount,
   };
 }
 
 export interface ThreeCushionShotResult {
   scored: boolean;
+  foul: boolean;
   cushionCountBeforeSecondContact: number;
   contactedBoth: boolean;
 }
@@ -71,7 +72,7 @@ export function evaluateThreeCushionShot(
   const contactedBoth = t0 !== undefined && t1 !== undefined;
 
   if (!contactedBoth) {
-    return { scored: false, cushionCountBeforeSecondContact: 0, contactedBoth: false };
+    return { scored: false, foul: t0 === undefined && t1 === undefined, cushionCountBeforeSecondContact: 0, contactedBoth: false };
   }
 
   const secondContactTime = Math.max(t0, t1);
@@ -79,6 +80,7 @@ export function evaluateThreeCushionShot(
 
   return {
     scored: cushionCountBeforeSecondContact >= 3,
+    foul: false,
     cushionCountBeforeSecondContact,
     contactedBoth: true,
   };

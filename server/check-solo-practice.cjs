@@ -34,9 +34,9 @@ for(const mode of ['fourball','threecushion']) {
   ? {white:{x:-.4,y:0},yellow:{x:0,y:.4},red1:{x:.5,y:.4},red2:{x:.5,y:-.4}}
   : {white:{x:-.4,y:0},yellow:{x:0,y:.4},red1:{x:.5,y:-.4}});
  assert.equal(engine.shoot(shot),true);settle(engine);
- assert.equal(engine.lastOutcome.kind,'miss');
- assert.equal(engine.players[0].cueBallId,'yellow','a failed attempt swaps the practice cue ball even though it is not classified as a foul');
- console.log('PASS: '+mode+' practice miss is not classified as a foul, but still swaps the practice cue ball');
+ assert.equal(engine.lastOutcome.kind,'foul','a shot with no object-ball contact is a foul');
+ assert.equal(engine.players[0].cueBallId,'yellow','a foul swaps the practice cue ball');
+ console.log('PASS: '+mode+' practice no-contact foul swaps the practice cue ball');
 }
 
 let rolls=0;

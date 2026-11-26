@@ -32,6 +32,7 @@ export interface RoomSnapshot {
    * before an engine exists. Belongs to the turn, not to a player. */
   activeCueColor: string | null;
   moving: boolean;
+  openingBreak: boolean;
   winnerIndex: number | null;
   result: MatchResult | null;
   tear: { x: number; y: number; serial: number } | null;

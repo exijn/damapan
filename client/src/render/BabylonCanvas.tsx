@@ -5,9 +5,10 @@ import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
 import { canShowInitialGuide } from '../game/initialTravelGuide';
 import { simulateAimPreview, type AimPreview } from '../game/aimPreview';
+import { ShotFeedbackTracker, type ShotVisual } from '../game/shotFeedback';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotInput, ShotOutcome } from '../game/types';
-import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide } from './sceneSetup';
+import { buildTableScene, constrainCueMovement, fitTopCamera, positionCue, projectTablePoint, updateBehindCamera, updateInitialGuide } from './sceneSetup';
 import { angleToNearestRed } from '../game/nearestTarget';
 import { updateTearVisual, type ClothTear } from './clothTearVisual';
 import { focusClothTear } from './clothTearCamera';
@@ -43,6 +44,8 @@ export interface HudSnapshot {
   winnerName: string | null;
   lastOutcome: ShotOutcome | null;
   breakCountdown: number | null;
+  contactFeedback: ShotVisual | null;
+  previewPoint: number;
 }
 
 interface Props {
@@ -84,6 +87,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
 
     // --- input state ---
     const controls = new GameControls(true);
+    let lastCuePlacement = {angle:controls.aimAngle, top:controls.spinTop, side:controls.spinSide};
     let activeCueBallId: string | null = null;
     // A player who scores keeps the same cueBallId across their next shot,
     // so comparing cueBallId alone misses the reset on that repeat turn;
@@ -93,6 +97,14 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     fitTopCamera(topCamera, spec, canvas);
     let normalCameraRadius = topCamera.radius;
     let restoringTearCamera = false;
+    const feedback = new ShotFeedbackTracker();
+    let contactFeedback: ShotVisual | null = null;
+    let feedbackUntil = 0;
+    let shotCueId = 'white';
+    let shotEverScored = false;
+    const showFeedback = (visual: ShotVisual | null) => {
+      if (visual) { contactFeedback = visual; feedbackUntil = performance.now() + (visual.label ? 1350 : 360); }
+    };
 
     const fireShot = () => {
       if (pendingShot?.error) { void requestTear(pendingShot); return; }
@@ -159,16 +171,32 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         const cue = engine.getBall(nextCueBallId);
         controls.aimAngle = angleToNearestRed({x: cue.pos.x, y: cue.pos.y}, engine.balls.map(b => ({id: b.id, x: b.pos.x, y: b.pos.y})));
         controls.power = DEFAULT_POWER;
+        lastCuePlacement = {angle:controls.aimAngle, top:controls.spinTop, side:controls.spinSide};
         activeCueBallId = nextCueBallId;
         controls.clear();
         cameraMode = 'top'; scene.activeCamera = topCamera;
       }
 
       if (pendingShot && pendingShot.tear !== null && performance.now() - pendingShot.at >= 180) {
+        feedback.reset();
+        shotCueId = engine.getCurrentPlayer().cueBallId;
+        shotEverScored = engine.getCurrentPlayer().everScored;
         engine.shoot(pendingShot.input, pendingShot.tear);
         pendingShot = null;
       }
+      const previousCue = lastCuePlacement;
       controls.tick(GameControls.ownsFocus(helpOpenRef.current) && engine.canShoot() && !pendingShot && !tearFocusRef.current);
+      if (engine.canShoot() && !pendingShot) {
+        const active = engine.getBall(engine.getCurrentPlayer().cueBallId);
+        const valid = constrainCueMovement(
+          {id:active.id,x:active.pos.x,y:active.pos.y,height:active.height},
+          engine.balls.map(b => ({id:b.id,x:b.pos.x,y:b.pos.y,height:b.height})),
+          previousCue, {angle:controls.aimAngle,top:controls.spinTop,side:controls.spinSide},
+          spec.ballRadius, spec, controls.stroke,
+        );
+        controls.aimAngle = valid.angle; controls.spinTop = valid.top; controls.spinSide = valid.side;
+      }
+      lastCuePlacement = {angle:controls.aimAngle, top:controls.spinTop, side:controls.spinSide};
       controls.discard();
       if (!engine.canShoot() && cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
 
@@ -176,10 +204,20 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       if (breakCountdown <= 0) {
         physicsAccumulator += Math.min(dt, 0.1);
         let stepsThisFrame = 0;
+        let settledShot = false;
         while (physicsAccumulator >= PHYSICS_SUBSTEP && stepsThisFrame < 12) {
-          engine.step(PHYSICS_SUBSTEP);
+          const wasOpening = engine.isOpeningBreak;
+          if (engine.step(PHYSICS_SUBSTEP) && !wasOpening) settledShot = true;
           physicsAccumulator -= PHYSICS_SUBSTEP;
           stepsThisFrame += 1;
+        }
+        const fresh = engine.consumeNewEvents();
+        if (!engine.isOpeningBreak && fresh.length) {
+          showFeedback(feedback.contact(fresh, engine.mode, shotCueId, engine.backPenalty, shotEverScored));
+        }
+        if (settledShot) {
+          const cue = engine.getBall(shotCueId);
+          showFeedback(feedback.final(engine.lastOutcome, {x:cue.pos.x, y:cue.pos.y}));
         }
       }
 
@@ -243,7 +281,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         playerNames: engine.players.map(p => p.config.name),
         avatarIds: engine.players.map(() => null),
         turnIndex: engine.turnIndex,
-        scores: engine.players.map(p => p.score),
+        scores: engine.players.map((p, index) => p.score + (index === engine.turnIndex ? feedback.previewPoint : 0)),
         targets: engine.players.map(p => p.config.targetScore),
         finishCushionMins: engine.players.map(p => p.config.finishCushionMin),
         reachedTarget: engine.players.map(p => p.reachedTarget),
@@ -260,6 +298,8 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         winnerName: engine.winnerIndex !== null ? engine.players[engine.winnerIndex].config.name : null,
         lastOutcome: engine.lastOutcome,
         breakCountdown: breakCountdown > 0 ? Math.ceil(breakCountdown) : null,
+        contactFeedback: contactFeedback && performance.now() < feedbackUntil ? {...contactFeedback, ...projectTablePoint(scene, canvas, contactFeedback.x, contactFeedback.y)} : null,
+        previewPoint: feedback.previewPoint,
       });
 
       scene.render();

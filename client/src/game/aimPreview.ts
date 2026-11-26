@@ -32,8 +32,8 @@ export interface AimPreview {
  * these short (rather than the full multi-cushion path) is deliberate -- a
  * full solved path would make the game too easy. */
 export const AIM_PREVIEW_REVEAL = {
-  cueContinuationLength: 0.35, // m, past the first event
-  objectBallLength: 0.25, // m, object-ball direction hint
+  cueContinuationLength: 0.16, // m, past the first event
+  objectBallLength: 0.12, // m, object-ball direction hint
   maxSimSeconds: 2.5, // safety cap so a freak shot can't run the preview forever
 };
 

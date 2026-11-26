@@ -1,0 +1,20 @@
+{
+  "schema": "damapan-reference-shot-v1",
+  "status": "template; K2Bil observations pending",
+  "mode": "fourball | threecushion",
+  "tablePlayfieldMetres": { "width": null, "height": null },
+  "source": { "url": "https://k2bil.vercel.app/", "observedAt": null, "appRevision": null, "captureFile": null },
+  "initialBalls": [{ "id": "white", "xMetres": null, "yMetres": null }],
+  "shot": { "cueBallId": "white", "aimAngleRadians": null, "powerFraction": null, "tipTop": null, "tipSide": null, "mode": "normal | masse" },
+  "observed": {
+    "firstContactBallId": null,
+    "cueCushionContactsBeforeSecondObject": null,
+    "ballPaths": [],
+    "settleSeconds": null,
+    "cueTravelMetres": null,
+    "scoreOrFoul": null,
+    "notes": null
+  },
+  "damapanRun": { "engineRevision": null, "seed": null, "sameFieldsAsObserved": null },
+  "comparisonNotes": null
+}

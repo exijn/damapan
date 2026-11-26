@@ -5,6 +5,7 @@ import {
   HemisphericLight,
   Mesh,
   MeshBuilder,
+  Matrix,
   PointLight,
   Scene,
   StandardMaterial,
@@ -280,42 +281,28 @@ export function buildTableScene(canvas: HTMLCanvasElement, ballIds: string[], sp
   cuePart('butt-end-ring', 1.403, 1.410, .032, .032, new Color3(.54, .47, .33));
   cuePart('rubber-bumper', 1.410, CUE_INDICATOR_LENGTH, .032, .030, new Color3(.075, .073, .068));
 
-  // Two parallel tracks spaced a ball-diameter apart (not one thin centerline)
-  // so the guide reads as the actual corridor the cue ball's edges sweep.
+  // A translucent ball-width ribbon shows the simulated initial travel.
   const aimGuide = new TransformNode('approximate-initial-path', scene);
-  for (const side of [-1, 1] as const) {
-    for (const [name, width, color, alpha, y] of [
-      ['path-outline', .012, new Color3(.025, .07, .07), .6, 0],
-      ['path-center', .006, new Color3(.86, .91, .83), .85, .0015],
-    ] as const) {
-      const material = new StandardMaterial(`${name}-${side}-material`, scene);
-      material.emissiveColor = color;
-      material.disableLighting = true;
-      material.alpha = alpha;
-      const strip = MeshBuilder.CreateBox(`${name}-${side}`, {width: 1, height: .0007, depth: width}, scene);
-      strip.position.set(0, y, side * spec.ballRadius);
-      strip.material = material;
-      strip.isPickable = false;
-      strip.parent = aimGuide;
-    }
-  }
+  const ribbonMaterial = new StandardMaterial('trajectory-ribbon-material', scene);
+  ribbonMaterial.emissiveColor = new Color3(.84, .94, .82);
+  ribbonMaterial.disableLighting = true;
+  ribbonMaterial.alpha = .32;
+  const ribbon = MeshBuilder.CreateBox('trajectory-ribbon', {width: 1, height: .0007, depth: spec.ballRadius * 1.7}, scene);
+  ribbon.material = ribbonMaterial;
+  ribbon.isPickable = false;
+  ribbon.parent = aimGuide;
   aimGuide.setEnabled(false);
 
-  // Short, dimmer continuation past a rail contact only (see initialTravelGuide) --
-  // same two-track shape, faded, so it reads as an approximate hint rather
-  // than a continuation of the confirmed path.
+  // A short fade after first contact reveals direction, not a solved path.
   const aimGuideContinuation = new TransformNode('approximate-continuation-path', scene);
-  for (const side of [-1, 1] as const) {
-    const material = new StandardMaterial(`path-continuation-${side}-material`, scene);
-    material.emissiveColor = new Color3(.78, .83, .76);
-    material.disableLighting = true;
-    material.alpha = .35;
-    const strip = MeshBuilder.CreateBox(`path-continuation-${side}`, {width: 1, height: .0007, depth: .006}, scene);
-    strip.position.set(0, .0015, side * spec.ballRadius);
-    strip.material = material;
-    strip.isPickable = false;
-    strip.parent = aimGuideContinuation;
-  }
+  const continuationMaterial = new StandardMaterial('path-continuation-material', scene);
+  continuationMaterial.emissiveColor = new Color3(.80, .91, .80);
+  continuationMaterial.disableLighting = true;
+  continuationMaterial.alpha = .18;
+  const continuation = MeshBuilder.CreateBox('path-continuation', {width: 1, height: .0007, depth: spec.ballRadius * 1.1}, scene);
+  continuation.material = continuationMaterial;
+  continuation.isPickable = false;
+  continuation.parent = aimGuideContinuation;
   aimGuideContinuation.setEnabled(false);
 
   // Faded hint for the OBJECT ball's direction right after a simulated first
@@ -373,6 +360,12 @@ export function updateInitialGuide(mesh: TransformNode, continuationMesh: Transf
   else objectBallMesh.setEnabled(false);
 }
 
+export function projectTablePoint(scene: Scene, canvas: HTMLCanvasElement, x: number, z: number): {x:number; y:number} {
+  const viewport = scene.activeCamera!.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
+  const projected = Vector3.Project(new Vector3(x, .09, z), Matrix.Identity(), scene.getTransformMatrix(), viewport);
+  return {x: projected.x, y: projected.y};
+}
+
 export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: HTMLCanvasElement): void {
   const aspect = Math.max(.35, canvas.clientWidth / Math.max(1, canvas.clientHeight));
   const portrait = aspect < .9;
@@ -388,9 +381,9 @@ export function fitTopCamera(camera: ArcRotateCamera, spec: TableSpec, canvas: H
   camera.radius = Math.min(6, Math.max(base, horizontalRadius, verticalRadius));
 }
 
-export function cueRailClearance(x: number, z: number, angle: number, top: number, side: number, radius: number, spec: TableSpec): number {
+export function cueRailClearance(x: number, z: number, angle: number, top: number, side: number, radius: number, spec: TableSpec, frame: ContactFrame = 'normal'): number {
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  const tip = cueTipPosition(x, z, angle, top, side, radius);
+  const tip = cueTipPosition(x, z, angle, top, side, radius, frame);
   const tipX = tip.x, tipZ = tip.z, tipY = tip.y;
   const halfWidth = spec.width / 2 + RAIL_SETBACK;
   const halfHeight = spec.height / 2 + RAIL_SETBACK;
@@ -426,13 +419,61 @@ export function cueRailClearance(x: number, z: number, angle: number, top: numbe
   return high;
 }
 
+export interface CuePlacement { angle: number; top: number; side: number }
+export interface CueObstacle { id: string; x: number; y: number; height?: number }
+
+/** Signed clearance of the visible cue from wood, cushion and other balls. */
+export function cuePlacementMargin(cueBall: CueObstacle, balls: CueObstacle[], placement: CuePlacement, radius: number, spec: TableSpec, frame: ContactFrame): number {
+  const {angle, top, side} = placement;
+  const railTilt = cueRailClearance(cueBall.x, cueBall.y, angle, top, side, radius, spec, frame);
+  // Normal strokes can lift just enough over a rail automatically. Beyond a
+  // modest lift, constrain the input instead of showing a steep normal cue.
+  const elevation = frame === 'masse' ? 75 * Math.PI / 180 : railTilt;
+  const tip = cueTipPosition(cueBall.x, cueBall.y, angle, top, side, radius, frame);
+  let margin = (frame === 'masse' ? elevation : 15 * Math.PI / 180) - railTilt;
+  const axisX = -Math.cos(angle) * Math.cos(elevation);
+  const axisY = Math.sin(elevation);
+  const axisZ = -Math.sin(angle) * Math.cos(elevation);
+  for (const ball of balls) {
+    if (ball.id === cueBall.id) continue;
+    const bx = ball.x - tip.x, by = radius + (ball.height ?? 0) - tip.y, bz = ball.y - tip.z;
+    const distanceAlongCue = Math.max(0, Math.min(CUE_INDICATOR_LENGTH, bx * axisX + by * axisY + bz * axisZ));
+    const separation = Math.hypot(bx - axisX * distanceAlongCue, by - axisY * distanceAlongCue, bz - axisZ * distanceAlongCue);
+    const shaftRadius = .006 + .010 * distanceAlongCue / CUE_INDICATOR_LENGTH;
+    margin = Math.min(margin, separation - radius - shaftRadius - .002);
+  }
+  return margin;
+}
+
+/** Clamp each proposed axis at its first valid boundary; allow retreat from an already constrained pose. */
+export function constrainCueMovement(cueBall: CueObstacle, balls: CueObstacle[], previous: CuePlacement, proposed: CuePlacement, radius: number, spec: TableSpec, frame: ContactFrame): CuePlacement {
+  const result = {...previous};
+  for (const key of ['angle', 'top', 'side'] as const) {
+    if (result[key] === proposed[key]) continue;
+    const oldMargin = cuePlacementMargin(cueBall, balls, result, radius, spec, frame);
+    const candidate = {...result, [key]:proposed[key]};
+    const newMargin = cuePlacementMargin(cueBall, balls, candidate, radius, spec, frame);
+    if (newMargin >= -1e-4 || (oldMargin < 0 && newMargin > oldMargin + 1e-5)) { result[key] = proposed[key]; continue; }
+    if (oldMargin < 0) continue;
+    let low = 0, high = 1;
+    for (let i = 0; i < 10; i++) {
+      const mid = (low + high) / 2;
+      const trial = {...result, [key]:previous[key] + (proposed[key] - previous[key]) * mid};
+      if (cuePlacementMargin(cueBall, balls, trial, radius, spec, frame) >= 0) low = mid;
+      else high = mid;
+    }
+    result[key] = previous[key] + (proposed[key] - previous[key]) * low;
+  }
+  return result;
+}
+
 export function positionCue(cue: TransformNode, x: number, z: number, angle: number, top: number, side: number, elevation: number, radius: number, stroke = 0, spec: TableSpec = TABLE_SPECS.threecushion, frame: ContactFrame = 'normal'): void {
   const dx = Math.cos(angle), dz = Math.sin(angle);
   const tip = cueTipPosition(x, z, angle, top, side, radius, frame);
   const clearanceKey = `${x}|${z}|${angle}|${top}|${side}|${radius}|${spec.width}`;
   const cached = cueClearanceCache.get(cue);
   const visualElevation = elevation > 0 ? elevation : cached?.key === clearanceKey
-    ? cached.tilt : cueRailClearance(x, z, angle, top, side, radius, spec);
+    ? cached.tilt : cueRailClearance(x, z, angle, top, side, radius, spec, frame);
   if (elevation === 0 && cached?.key !== clearanceKey) cueClearanceCache.set(cue, { key: clearanceKey, tilt: visualElevation });
   const centreDistance = (CUE_INDICATOR_LENGTH / 2 + stroke) * Math.cos(visualElevation);
   cue.position.set(

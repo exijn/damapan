@@ -37,6 +37,7 @@ export interface RoomSnapshot {
    * see the same color instead of re-deriving a stale per-player guess. */
   activeCueColor: string | null;
   moving: boolean;
+  openingBreak: boolean;
   winnerIndex: number | null;
   result: MatchResult | null;
   matchId: string | null;
@@ -100,6 +101,7 @@ export function buildSnapshot(
     turnSessionId: engine && sessionIds ? sessionIds[engine.turnIndex] : null,
     activeCueColor: engine ? engine.activeCueColor : null,
     moving: engine ? engine.moving : false,
+    openingBreak: engine ? engine.isOpeningBreak : false,
     winnerIndex: engine ? engine.winnerIndex : null,
     result: engine?.result ?? null,
     matchId,

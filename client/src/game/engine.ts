@@ -71,6 +71,14 @@ export class BilliardsEngine {
   backPenalty = false;
   private opening = false;
   turnIndex = 0;
+  /** Cue ball color belongs to the ACTIVE TURN, not to a player -- it starts
+   * 'white' for the very first turn (after the break settles) and advances
+   * exactly once per real turn transfer (miss/foul/timeout/forfeit-skip),
+   * even when a transfer skips over one or more forfeited players. A
+   * scoring shot that keeps the turn does not advance it. Only meaningful
+   * for the non-practice (online, multi-player) path -- solo practice keeps
+   * its own independent per-attempt cueBallId swap on `PlayerRuntime`. */
+  activeCueColor: string = WHITE;
   balls: Ball[] = [];
   moving = false;
   elapsed = 0;
@@ -144,7 +152,16 @@ export class BilliardsEngine {
   private advanceTurn(): void {
     for (let next = 1; next <= this.players.length; next++) {
       const index = (this.turnIndex + next) % this.players.length;
-      if (!this.players[index].forfeited) { this.turnIndex = index; return; }
+      if (!this.players[index].forfeited) {
+        this.turnIndex = index;
+        // One real turn transfer = exactly one color flip, even when this
+        // same call skipped past several forfeited players to get here.
+        if (!this.practice) {
+          this.activeCueColor = this.activeCueColor === WHITE ? YELLOW : WHITE;
+          this.players[index].cueBallId = this.activeCueColor;
+        }
+        return;
+      }
     }
   }
 
@@ -180,7 +197,7 @@ export class BilliardsEngine {
   /** Cushion contacts the current shooter's cue ball has made so far in the shot still in flight. */
   getLiveCushionCount(): number {
     if (!this.moving) return 0;
-    const cueBallId = this.getCurrentPlayer().cueBallId;
+    const cueBallId = this.practice ? this.getCurrentPlayer().cueBallId : this.activeCueColor;
     let count = 0;
     for (const ev of this.events) {
       if (ev.type === 'cushion' && ev.ball === cueBallId) count += 1;
@@ -207,7 +224,7 @@ export class BilliardsEngine {
   shoot(input: ShotInput, tear = false): boolean {
     if (!this.canShoot()) return false;
     if (!input || ![input.angleRad, input.power, input.spinTop, input.spinSide].every(Number.isFinite) || (input.mode !== undefined && input.mode !== 'normal' && input.mode !== 'masse')) return false;
-    const cue = this.getBall(this.getCurrentPlayer().cueBallId);
+    const cue = this.getBall(this.practice ? this.getCurrentPlayer().cueBallId : this.activeCueColor);
     if (tear && BilliardsEngine.isDigShot(input)) {
       this.tear = { x: cue.pos.x, y: cue.pos.y, serial: ++this.tearSerial };
       if (this.practice) {
@@ -235,10 +252,11 @@ export class BilliardsEngine {
     if (this.elapsed > MAX_SHOT_SIM_SECONDS) forceSettle(this.balls);
     if (!this.opening) {
       const player = this.getCurrentPlayer();
-      const cue = this.getBall(player.cueBallId);
-      const targetIds = this.mode === 'fourball' ? [RED1, RED2] : [player.cueBallId === WHITE ? YELLOW : WHITE, RED1];
+      const shooterCueId = this.practice ? player.cueBallId : this.activeCueColor;
+      const cue = this.getBall(shooterCueId);
+      const targetIds = this.mode === 'fourball' ? [RED1, RED2] : [shooterCueId === WHITE ? YELLOW : WHITE, RED1];
       for (const targetId of targetIds) {
-        if (targetId === player.cueBallId) continue;
+        if (targetId === shooterCueId) continue;
         const target = this.getBall(targetId);
         const gap = Math.hypot(cue.pos.x - target.pos.x, cue.pos.y - target.pos.y) - (cue.radius + target.radius);
         if (!this.closestApproach || gap < this.closestApproach.gap) this.closestApproach = { ballId: targetId, gap };
@@ -255,14 +273,18 @@ export class BilliardsEngine {
 
   private resolveShot(): void {
     const player = this.getCurrentPlayer();
-    const oppositeCue = player.cueBallId === WHITE ? YELLOW : WHITE;
+    // Online: color belongs to the turn (activeCueColor), not the player.
+    // Practice: the solo shooter's own cueBallId still drives it directly.
+    const shooterCue = this.practice ? player.cueBallId : this.activeCueColor;
+    const oppositeCue = shooterCue === WHITE ? YELLOW : WHITE;
 
     if (this.mode === 'fourball') {
-      const result = evaluateFourBallShot(this.events, player.cueBallId, oppositeCue, [RED1, RED2]);
+      const result = evaluateFourBallShot(this.events, shooterCue, oppositeCue, [RED1, RED2]);
       if (result.foul) {
-        if (this.backPenalty && !player.everScored) player.score -= 1;
+        const deduction = this.backPenalty && !player.everScored ? -1 : 0;
+        player.score += deduction;
         if (this.practice) player.cueBallId = oppositeCue;
-        this.lastOutcome = { kind: 'foul', message: `${player.config.name} 파울 (상대 수구 접촉)${this.practice ? ` · 다음은 ${oppositeCue === WHITE ? '흰' : '노란'} 수구` : ' - 턴 교대'}` };
+        this.lastOutcome = { kind: 'foul', scoreDelta: deduction, message: `${player.config.name} 파울${deduction ? ' · -1' : ''}${this.practice ? ` · 다음은 ${oppositeCue === WHITE ? '흰' : '노란'} 수구` : ' · 턴 교대'}` };
         if (!this.practice) this.advanceTurn();
       } else if (result.scored) {
         player.score += 1;
@@ -289,8 +311,12 @@ export class BilliardsEngine {
       }
     } else {
       const targets: [string, string] = [oppositeCue, RED1];
-      const result = evaluateThreeCushionShot(this.events, player.cueBallId, targets);
-      if (result.scored) {
+      const result = evaluateThreeCushionShot(this.events, shooterCue, targets);
+      if (result.foul) {
+        if (this.practice) player.cueBallId = oppositeCue;
+        this.lastOutcome = { kind: 'foul', scoreDelta: 0, message: `${player.config.name} 파울 · 목적구 미접촉` };
+        if (!this.practice) this.advanceTurn();
+      } else if (result.scored) {
         player.score += 1;
         player.everScored = true;
         if (player.score >= player.config.targetScore) {

@@ -5,11 +5,12 @@ import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
 import { canShowInitialGuide } from '../game/initialTravelGuide';
 import { simulateAimPreview, type AimPreview } from '../game/aimPreview';
+import { ShotFeedbackTracker, type ShotVisual } from '../game/shotFeedback';
 import { createBall } from '../game/physics';
 import type { ShotInput } from '../game/types';
 import type { RoomSnapshot } from '../net/types';
 import type { CameraMode, HudSnapshot } from './BabylonCanvas';
-import { buildTableScene, fitTopCamera, positionCue, updateBehindCamera, updateInitialGuide } from './sceneSetup';
+import { buildTableScene, constrainCueMovement, fitTopCamera, positionCue, projectTablePoint, updateBehindCamera, updateInitialGuide } from './sceneSetup';
 import { angleToNearestRed } from '../game/nearestTarget';
 import { updateTearVisual, type ClothTear } from './clothTearVisual';
 import { focusClothTear } from './clothTearCamera';
@@ -49,8 +50,20 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     let lastGuideKey = '';
     let lastGuideAt = 0;
     let cameraMode: CameraMode = 'top';
+    const feedback = new ShotFeedbackTracker();
+    let contactFeedback: ShotVisual | null = null;
+    let feedbackUntil = 0;
+    let processedSnapshot = snapshotRef.current;
+    let feedbackMoving = processedSnapshot.moving;
+    let feedbackOutcome = processedSnapshot.lastOutcome?.message ?? null;
+    let shotCueId = processedSnapshot.activeCueColor ?? 'white';
+    let shotEverScored = processedSnapshot.players[processedSnapshot.turnIndex]?.everScored ?? false;
+    const showFeedback = (visual: ShotVisual | null) => {
+      if (visual) { contactFeedback = visual; feedbackUntil = performance.now() + (visual.label ? 1350 : 360); }
+    };
 
     const controls = new GameControls();
+    let lastCuePlacement = {angle:controls.aimAngle, top:controls.spinTop, side:controls.spinSide};
     let lastAimedTurnSessionId: string | null = null;
     // Edge-detected separately from turnSessionId: a player who scores and
     // keeps the turn has the SAME turnSessionId across two shots in a row,
@@ -97,6 +110,24 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
 
     babylonEngine.runRenderLoop(() => {
       const snap = snapshotRef.current;
+      if (snap !== processedSnapshot) {
+        if (snap.moving && !feedbackMoving && !snap.openingBreak) {
+          feedback.reset();
+          shotCueId = snap.activeCueColor ?? 'white';
+          shotEverScored = snap.players[snap.turnIndex]?.everScored ?? false;
+          feedbackOutcome = null;
+        }
+        if (!snap.openingBreak && snap.events.length) {
+          showFeedback(feedback.contact(snap.events, snap.mode, shotCueId, snap.backPenalty, shotEverScored));
+        }
+        if (!snap.moving && snap.lastOutcome && (feedbackMoving || feedbackOutcome !== snap.lastOutcome.message)) {
+          const cue = snap.balls.find(ball => ball.id === shotCueId);
+          showFeedback(feedback.final(snap.lastOutcome, cue ?? {x:0,y:0}));
+          feedbackOutcome = snap.lastOutcome.message;
+        }
+        feedbackMoving = snap.moving;
+        processedSnapshot = snap;
+      }
       if (snap.turnSessionId !== previousTurnSessionId || !isMyTurn()) {
         previousTurnSessionId = snap.turnSessionId;
         if (cameraMode !== 'top') { cameraMode = 'top'; scene.activeCamera = topCamera; }
@@ -115,6 +146,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         if (cue) {
           controls.aimAngle = angleToNearestRed(cue, snap.balls);
           controls.power = DEFAULT_POWER;
+          lastCuePlacement = {angle:controls.aimAngle, top:controls.spinTop, side:controls.spinSide};
           lastAimedTurnSessionId = snap.turnSessionId;
         }
       }
@@ -135,7 +167,17 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       const canAimNow = GameControls.ownsFocus(helpOpenRef.current) && isMyTurn() && !pendingShot;
       const canAdjustTipNow = GameControls.ownsFocus(helpOpenRef.current) && !tearFocusRef.current
         && snap.phase === 'playing' && (isMyTurn() ? !pendingShot : true);
+      const previousCue = lastCuePlacement;
       controls.tick(canAimNow, canAdjustTipNow);
+      if (canAimNow) {
+        const active = snap.balls.find(b => b.id === snap.activeCueColor);
+        if (active) {
+          const valid = constrainCueMovement(active, snap.balls, previousCue,
+            {angle:controls.aimAngle,top:controls.spinTop,side:controls.spinSide}, spec.ballRadius, spec, controls.stroke);
+          controls.aimAngle = valid.angle; controls.spinTop = valid.top; controls.spinSide = valid.side;
+        }
+      }
+      lastCuePlacement = {angle:controls.aimAngle, top:controls.spinTop, side:controls.spinSide};
       controls.discard();
       for (const ball of snap.balls) {
         const mesh = ballMeshes.get(ball.id);
@@ -202,7 +244,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         turnIndex: snap.turnIndex,
         playerNames: snap.players.map(p => p.name),
         avatarIds: snap.players.map(p => p.avatarId ?? null),
-        scores: snap.players.map(p => p.score),
+        scores: snap.players.map((p, index) => p.score + (index === snap.turnIndex ? feedback.previewPoint : 0)),
         targets: snap.players.map(p => p.targetScore),
         finishCushionMins: snap.players.map(p => p.finishCushionMin),
         reachedTarget: snap.players.map(p => p.reachedTarget),
@@ -219,6 +261,8 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         winnerName: snap.winnerIndex !== null ? (snap.players[snap.winnerIndex]?.name ?? null) : null,
         lastOutcome: snap.lastOutcome,
         breakCountdown: null,
+        contactFeedback: contactFeedback && performance.now() < feedbackUntil ? {...contactFeedback, ...projectTablePoint(scene, canvas, contactFeedback.x, contactFeedback.y)} : null,
+        previewPoint: feedback.previewPoint,
       });
 
       scene.render();
