@@ -62,6 +62,7 @@ export function Hud({ snap, emote }: { snap: HudSnapshot | null; emote?: HudEmot
             <div className="hud-banner hud-banner-win">{snap.winnerName} 승리 · R 키로 재시작</div>
           ) : (
             <div className="hud-banner">
+              <i className={`score-ball ${snap.cueBallIds[snap.turnIndex] === 'yellow' ? 'yellow' : 'white'}`} aria-hidden="true" />
               {snap.turnName} 차례
               {snap.moving && <span className="hud-moving"> · 공 이동 중</span>}
               {snap.playerNames.length > 1 && <span className="hud-next-player">다음 · {snap.playerNames[(snap.turnIndex + 1) % snap.playerNames.length]}</span>}
@@ -144,7 +145,7 @@ function PlayerPlate({ index, snap, align, emote }: { index: number; snap: HudSn
       <Avatar seed={snap.avatarIds[index] ?? snap.playerNames[index] + index} className="player-plate-avatar" />
       <div className="player-plate-body">
         <span className="player-plate-name">
-          <i className={`score-ball ${snap.cueBallIds[index] === 'yellow' ? 'yellow' : 'white'}`} />
+          {snap.turnIndex === index && <i className={`score-ball ${snap.cueBallIds[index] === 'yellow' ? 'yellow' : 'white'}`} aria-hidden="true" />}
           {snap.playerNames[index]}
         </span>
         <span className={`player-plate-score ${snap.scores[index] < 0 ? 'negative' : ''}`}>

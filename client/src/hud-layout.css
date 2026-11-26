@@ -125,6 +125,7 @@
 }
 .game-root .hud-banner, .game-root .hud-outcome { border-radius: 5px; text-align: right; }
 .game-root .hud-next-player { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; opacity: .78; }
+.game-root .hud-banner > .score-ball { display: inline-block; margin-right: 7px; vertical-align: -1px; }
 .game-root .shot-contact-feedback {
   position: absolute;
   z-index: 15;
