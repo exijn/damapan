@@ -66,6 +66,12 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
   let firstEventType: 'ball' | 'cushion' | null = null;
   let objectBallId: string | null = null;
   let contact: AimPreview['contact'] = null;
+  // Snapshot of the struck ball's position/velocity at the INSTANT of
+  // contact, not wherever it's ended up once the loop later exits (which, by
+  // then, has let it keep moving/bounce for however long the cue ball's own
+  // continuation capture happened to take) -- that mismatch was rendering
+  // the object-ball hint as a stroke floating nowhere near the real contact.
+  let objectBallAtContact: { pos: { x: number; y: number }; vel: { x: number; y: number } } | null = null;
   let endPoint = { ...start };
   let continuationPoint: { x: number; y: number } | null = null;
   let continuationTravelled = 0;
@@ -97,6 +103,7 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
             const lateral = dx * (target.pos.y - prevCuePos.y) - dy * (target.pos.x - prevCuePos.x);
             contact = { target: objectBallId === 'white' || objectBallId === 'yellow' ? objectBallId : 'red', offset: lateral / diameter };
           }
+          if (target) objectBallAtContact = { pos: { ...target.pos }, vel: { ...target.vel } };
         }
       }
     } else {
@@ -110,14 +117,14 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
   }
 
   let objectBallContinuation: AimPreviewSegment | null = null;
-  if (objectBallId) {
-    const ob = sim.find((b) => b.id === objectBallId);
-    const speed = ob ? Math.hypot(ob.vel.x, ob.vel.y) : 0;
-    if (ob && speed > 1e-4) {
-      const dirX = ob.vel.x / speed, dirY = ob.vel.y / speed;
+  if (objectBallAtContact) {
+    const { pos, vel } = objectBallAtContact;
+    const speed = Math.hypot(vel.x, vel.y);
+    if (speed > 1e-4) {
+      const dirX = vel.x / speed, dirY = vel.y / speed;
       objectBallContinuation = {
-        start: { x: ob.pos.x, y: ob.pos.y },
-        end: { x: ob.pos.x + dirX * AIM_PREVIEW_REVEAL.objectBallLength, y: ob.pos.y + dirY * AIM_PREVIEW_REVEAL.objectBallLength },
+        start: { x: pos.x, y: pos.y },
+        end: { x: pos.x + dirX * AIM_PREVIEW_REVEAL.objectBallLength, y: pos.y + dirY * AIM_PREVIEW_REVEAL.objectBallLength },
       };
     }
   }
