@@ -1,7 +1,7 @@
 import { HeldKeys } from './HeldKeys';
 
 export const CONTROL_KEYS = {
-  aimLeft:'arrowleft', aimRight:'arrowright', powerUp:'arrowup', powerDown:'arrowdown',
+  aimLeft:'arrowleft', aimRight:'arrowright',
   tipUp:'w', tipDown:'s', tipLeft:'a', tipRight:'d',
   fine:'shift', shoot:' ', cameraPreset:'c', masse:'m', tipReset:'x', soloRestart:'r',
 } as const;
@@ -17,21 +17,21 @@ export const CONTROL_MAP = {
   ],
   aim: [
     {keys: pair(CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight), action: '조준 방향'},
-    {keys: pair(CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown), action: '파워'},
     {keys: [CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight].map(display).join(' '), action: '당점: 일반은 큐 방향 기준 · 마세는 탑뷰의 테이블 상하좌우 기준'},
     {keys: `${display(CONTROL_KEYS.fine)} + 방향키 / WASD`, action: '정밀 조절'},
-    {keys: display(CONTROL_KEYS.shoot), action: '샷'},
+    {keys: `${display(CONTROL_KEYS.shoot)} 누르고 있기 → 놓으면 샷`, action: '파워 (누르는 즉시 1%에서 시작해 점점 강해짐)'},
   ],
   practice: [{keys:display(CONTROL_KEYS.soloRestart),action:'연습 재시작'}],
 } as const;
 
 export type StrokeMode = 'normal' | 'masse';
-const directional = new Set<string>([CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight,CONTROL_KEYS.powerUp,CONTROL_KEYS.powerDown,CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight]);
+const directional = new Set<string>([CONTROL_KEYS.aimLeft,CONTROL_KEYS.aimRight,CONTROL_KEYS.tipUp,CONTROL_KEYS.tipDown,CONTROL_KEYS.tipLeft,CONTROL_KEYS.tipRight]);
 const gameKeys = new Set<string>([...directional,CONTROL_KEYS.fine,CONTROL_KEYS.shoot,CONTROL_KEYS.cameraPreset,CONTROL_KEYS.masse,CONTROL_KEYS.tipReset,CONTROL_KEYS.soloRestart]);
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
-/** Power gauge resets to this on every new turn (including repeat turns);
- * it is also the initial value before anyone has charged a shot. */
-export const DEFAULT_POWER = .55;
+/** The power gauge's resting value: before Space is first pressed on a turn
+ * (including repeat turns), and immediately on every Space keydown -- a
+ * charge always starts from 1%, never from wherever a previous shot left off. */
+export const DEFAULT_POWER = .01;
 /** Max visual backswing distance (metres) positionCue's `stroke` param
  * accepts, shared by both the charge pull-back and the post-release
  * follow-through animation so the two visually match up at release. */
@@ -39,7 +39,7 @@ export const MAX_BACKSWING = .08;
 
 /** Keep the charged cue at its held position, then drive it into contact once. */
 export function releaseBackswing(power: number, elapsedMs: number): number {
-  const held = clamp((power - .05) / .95, 0, 1) * MAX_BACKSWING;
+  const held = clamp((power - DEFAULT_POWER) / (1 - DEFAULT_POWER), 0, 1) * MAX_BACKSWING;
   const t = clamp(elapsedMs / 180, 0, 1);
   if (t < .12) return held;
   const forward = (t - .12) / .88;
@@ -100,7 +100,12 @@ export class GameControls {
     if (key === CONTROL_KEYS.tipReset) { this.spinTop = 0; this.spinSide = 0; return null; }
     if (key === CONTROL_KEYS.soloRestart) return this.allowRestart ? 'restart' : null;
     if (key === CONTROL_KEYS.shoot) {
-      if (canShootNow && !this.charging) { this.charging = true; this.chargeBasePower = this.power; this.held.add(key); }
+      if (canShootNow && !this.charging) {
+        this.charging = true;
+        this.chargeBasePower = this.power;
+        this.power = DEFAULT_POWER;
+        this.held.add(key);
+      }
       return null;
     }
     this.held.add(key);
@@ -142,9 +147,7 @@ export class GameControls {
     if (canAim) {
       this.aimAngle += (this.held.seconds(CONTROL_KEYS.aimRight) - this.held.seconds(CONTROL_KEYS.aimLeft)) * (fine ? .012 : .45);
       if (this.charging) {
-        this.power = clamp(this.power + this.held.seconds(CONTROL_KEYS.shoot) * (fine ? .055 : .22), .05, 1);
-      } else {
-        this.power = clamp(this.power + (this.held.seconds(CONTROL_KEYS.powerUp) - this.held.seconds(CONTROL_KEYS.powerDown)) * (fine ? .055 : .22), .05, 1);
+        this.power = clamp(this.power + this.held.seconds(CONTROL_KEYS.shoot) * (fine ? .055 : .22), DEFAULT_POWER, 1);
       }
     }
     if (canAdjustTip) {
@@ -158,6 +161,6 @@ export class GameControls {
    * it in from the power gauge, a fired shot's forward-stroke animation
    * (computed by the caller) takes over once `charging` goes false. */
   get chargeBackswing(): number {
-    return this.charging ? clamp((this.power - .05) / .95, 0, 1) * MAX_BACKSWING : 0;
+    return this.charging ? clamp((this.power - DEFAULT_POWER) / (1 - DEFAULT_POWER), 0, 1) * MAX_BACKSWING : 0;
   }
 }
