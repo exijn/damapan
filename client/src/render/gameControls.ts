@@ -37,6 +37,15 @@ export const DEFAULT_POWER = .55;
  * follow-through animation so the two visually match up at release. */
 export const MAX_BACKSWING = .08;
 
+/** Keep the charged cue at its held position, then drive it into contact once. */
+export function releaseBackswing(power: number, elapsedMs: number): number {
+  const held = clamp((power - .05) / .95, 0, 1) * MAX_BACKSWING;
+  const t = clamp(elapsedMs / 180, 0, 1);
+  if (t < .12) return held;
+  const forward = (t - .12) / .88;
+  return held * (1 - forward * forward * (3 - 2 * forward));
+}
+
 export class GameControls {
   private allowRestart: boolean;
   constructor(allowRestart = false) { this.allowRestart = allowRestart; }

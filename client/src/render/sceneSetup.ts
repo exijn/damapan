@@ -16,6 +16,7 @@ import {
 import { TABLE_SPECS, type TableSpec } from '../game/tableSpec';
 import type { AimPreview } from '../game/aimPreview';
 import { cueTipPosition, type ContactFrame } from '../game/impactPoint';
+import { MAX_BACKSWING } from './gameControls';
 import { createClothTearVisual } from './clothTearVisual';
 
 export const CUE_INDICATOR_LENGTH = 1.42;
@@ -393,7 +394,7 @@ export function cueRailClearance(x: number, z: number, angle: number, top: numbe
   // single ray-to-boundary calculation leaves the shaft inside the wood.
   const intersects = (tilt: number) => {
     const horizontal = Math.cos(tilt), vertical = Math.sin(tilt);
-    for (let d = .002; d <= CUE_INDICATOR_LENGTH; d += .002) {
+    for (let d = .002; d <= CUE_INDICATOR_LENGTH + MAX_BACKSWING; d += .002) {
       const px = tipX - dx * d * horizontal;
       const pz = tipZ - dz * d * horizontal;
       const py = tipY + d * vertical;
@@ -437,7 +438,7 @@ export function cuePlacementMargin(cueBall: CueObstacle, balls: CueObstacle[], p
   for (const ball of balls) {
     if (ball.id === cueBall.id) continue;
     const bx = ball.x - tip.x, by = radius + (ball.height ?? 0) - tip.y, bz = ball.y - tip.z;
-    const distanceAlongCue = Math.max(0, Math.min(CUE_INDICATOR_LENGTH, bx * axisX + by * axisY + bz * axisZ));
+    const distanceAlongCue = Math.max(0, Math.min(CUE_INDICATOR_LENGTH + MAX_BACKSWING, bx * axisX + by * axisY + bz * axisZ));
     const separation = Math.hypot(bx - axisX * distanceAlongCue, by - axisY * distanceAlongCue, bz - axisZ * distanceAlongCue);
     const shaftRadius = .006 + .010 * distanceAlongCue / CUE_INDICATOR_LENGTH;
     margin = Math.min(margin, separation - radius - shaftRadius - .002);

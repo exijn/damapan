@@ -3,6 +3,7 @@ require('tsx/cjs');
 const {NullEngine,Scene,TransformNode,Vector3}=require('../client/node_modules/@babylonjs/core');
 const {CUE_INDICATOR_LENGTH,RAIL_SETBACK,positionCue,cueRailClearance}=require('../client/src/render/sceneSetup.ts');
 const {TABLE_SPECS}=require('../client/src/game/tableSpec.ts');
+const {cueTipPosition}=require('../client/src/game/impactPoint.ts');
 const engine=new NullEngine(), scene=new Scene(engine), cue=new TransformNode('test-cue',scene);
 const radius=.03275;
 for(const [angle,top,side,elevation] of [[0,0,0,0],[1.2,1,0,75*Math.PI/180],[-.7,-1,0,75*Math.PI/180],[2.3,.8,-.6,.2],[.4,1,1,.1]]) {
@@ -33,12 +34,8 @@ for (const spec of Object.values(TABLE_SPECS)) for (const gap of [0,.005,.01,.02
    cue.computeWorldMatrix(true);
    const pose=cue.getWorldMatrix();
    if (stroke === 0) {
-    const rawTop=top*r*.76,rawSide=side*r*.76, fit=Math.min(1,r*.82/Math.hypot(rawTop,rawSide));
-    const contactTop=rawTop*fit,contactSide=rawSide*fit;
-    const depth=Math.sqrt(r*r-contactTop*contactTop-contactSide*contactSide);
-    const expected=shotElevation
-      ? new Vector3(x+contactSide,r+depth,z-contactTop)
-      : new Vector3(x-Math.cos(angle)*depth+Math.sin(angle)*contactSide,r+contactTop,z-Math.sin(angle)*depth-Math.cos(angle)*contactSide);
+    const contact=cueTipPosition(x,z,angle,top,side,r,shotElevation ? 'masse' : 'normal');
+    const expected=new Vector3(contact.x,contact.y,contact.z);
     const actual=Vector3.TransformCoordinates(new Vector3(0,-CUE_INDICATOR_LENGTH/2,0),pose);
     assert.ok(actual.subtract(expected).length()<1e-5,'cue tip must stay at selected impact point');
     if (shotElevation) assert.ok(Math.abs(cue.rotation.z-(Math.PI/2-shotElevation))<1e-6,'massé angle stays fixed');

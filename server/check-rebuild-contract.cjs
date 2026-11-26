@@ -6,7 +6,7 @@ const { BilliardsRoom, TURN_SECOND_OPTIONS } = require('./dist/rooms/BilliardsRo
 const { createFourBallBreak } = require('./dist/game/breakSetup');
 const { TABLE_SPECS, ballBounds } = require('./dist/game/tableSpec');
 const { rollClothTear } = require('./dist/game/clothTear');
-const { GameControls } = require('../client/src/render/gameControls.ts');
+const { GameControls, MAX_BACKSWING, releaseBackswing } = require('../client/src/render/gameControls.ts');
 const { ShotFeedbackTracker } = require('../client/src/game/shotFeedback.ts');
 const { cuePlacementMargin, constrainCueMovement } = require('../client/src/render/sceneSetup.ts');
 
@@ -204,6 +204,12 @@ scenario('DP-14', 'cue aim clamps before another ball and can retreat from a con
   assert.ok(clamped.angle > 0 && cuePlacementMargin(cue,balls,clamped,spec.ballRadius,spec,'normal') >= -1e-4);
   const retreat = constrainCueMovement(cue,balls,blocked,{...blocked,angle:.1},spec.ballRadius,spec,'normal');
   assert.ok(retreat.angle > 0, 'must allow movement that improves clearance');
+});
+scenario('DP-14', 'release stroke moves once from charged backswing into contact', () => {
+  assert.equal(releaseBackswing(1, 0), MAX_BACKSWING);
+  assert.equal(releaseBackswing(1, 180), 0);
+  const samples = [0,25,50,90,140,180].map(t => releaseBackswing(1,t));
+  assert.ok(samples.every((value, i) => i === 0 || value <= samples[i-1]));
 });
 scenario('DP-15', 'masse draw has strict 5% boundary, normal shot never tears, tear forfeits', () => {
   const shot = {angleRad:0,power:.5,spinTop:0,spinSide:0,mode:'masse'};

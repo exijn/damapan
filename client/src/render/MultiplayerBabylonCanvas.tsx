@@ -1,5 +1,5 @@
 import { contactHint } from './contactHint';
-import { DEFAULT_POWER, GameControls, type StrokeMode } from './gameControls';
+import { DEFAULT_POWER, GameControls, releaseBackswing, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -218,11 +218,9 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
 
       if (isMyTurn() && cueBallForDisplay) {
         cueIndicator.setEnabled(true);
-        const progress = pendingShot ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
-        // While charging, pull the cue back proportionally to the power
-        // gauge; once released, the existing back-then-through animation
-        // (same .08m peak) takes over.
-        const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : controls.chargeBackswing;
+        const stroke = pendingShot
+          ? releaseBackswing(pendingShot.power, performance.now() - pendingShot.at)
+          : controls.chargeBackswing;
         positionCue(cueIndicator, cueBallForDisplay.x, cueBallForDisplay.y, controls.aimAngle, controls.spinTop, controls.spinSide, controls.stroke === 'masse' ? 75*Math.PI/180 : 0, spec.ballRadius, stroke, spec, controls.stroke);
       } else {
         cueIndicator.setEnabled(false);

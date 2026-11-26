@@ -1,5 +1,5 @@
 import { contactHint, type ContactHint } from './contactHint';
-import { CONTROL_KEYS, DEFAULT_POWER, GameControls, type StrokeMode } from './gameControls';
+import { CONTROL_KEYS, DEFAULT_POWER, GameControls, releaseBackswing, type StrokeMode } from './gameControls';
 import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
@@ -260,8 +260,9 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       // cue indicator
       if (engine.canShoot() && !tearFocusRef.current) {
         cueIndicator.setEnabled(true);
-        const progress = pendingShot && Number.isFinite(pendingShot.at) ? Math.min(1, (performance.now() - pendingShot.at) / 180) : 0;
-        const stroke = pendingShot ? (progress < .42 ? progress/.42*.08 : (1-progress)/.58*.08) : controls.chargeBackswing;
+        const stroke = pendingShot && Number.isFinite(pendingShot.at)
+          ? releaseBackswing(pendingShot.input.power, performance.now() - pendingShot.at)
+          : controls.chargeBackswing;
         positionCue(cueIndicator, cueBall.pos.x, cueBall.pos.y, controls.aimAngle, controls.spinTop, controls.spinSide, controls.stroke === 'masse' ? 75*Math.PI/180 : 0, spec.ballRadius, stroke, spec, controls.stroke);
       } else {
         cueIndicator.setEnabled(false);
