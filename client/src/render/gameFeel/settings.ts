@@ -7,11 +7,16 @@ export interface GameFeelSettings {
   muted: boolean;
   /** Sound effects master volume, 0..1. Ignored while `muted`. */
   volume: number;
+  /** Background music muted entirely -- independent of the SFX `muted` flag. */
+  musicMuted: boolean;
+  /** Background music volume, 0..1. Ignored while `musicMuted`. Defaults low --
+   * this is meant to sit under the SFX, not compete with it. */
+  musicVolume: number;
 }
 
 const STORAGE_KEY = 'damapan-game-feel';
 
-const DEFAULTS: GameFeelSettings = { intensity: 'normal', screenShake: true, muted: false, volume: 0.6 };
+const DEFAULTS: GameFeelSettings = { intensity: 'normal', screenShake: true, muted: false, volume: 0.6, musicMuted: false, musicVolume: 0.2 };
 
 export function loadGameFeelSettings(): GameFeelSettings {
   try {
@@ -22,7 +27,9 @@ export function loadGameFeelSettings(): GameFeelSettings {
     const screenShake = typeof parsed.screenShake === 'boolean' ? parsed.screenShake : DEFAULTS.screenShake;
     const muted = typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULTS.muted;
     const volume = typeof parsed.volume === 'number' && Number.isFinite(parsed.volume) ? Math.max(0, Math.min(1, parsed.volume)) : DEFAULTS.volume;
-    return { intensity, screenShake, muted, volume };
+    const musicMuted = typeof parsed.musicMuted === 'boolean' ? parsed.musicMuted : DEFAULTS.musicMuted;
+    const musicVolume = typeof parsed.musicVolume === 'number' && Number.isFinite(parsed.musicVolume) ? Math.max(0, Math.min(1, parsed.musicVolume)) : DEFAULTS.musicVolume;
+    return { intensity, screenShake, muted, volume, musicMuted, musicVolume };
   } catch {
     return { ...DEFAULTS };
   }

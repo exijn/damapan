@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PhysicsEvent } from '../../game/physics';
 import type { ShotOutcome } from '../../game/types';
 import { GameFeelAudio } from './audio';
+import { hasUserGesture } from './gesture';
 import { loadGameFeelSettings, saveGameFeelSettings } from './settings';
 
 /** One shared GameFeelAudio/AudioContext for the whole tab session -- mirrors
@@ -9,23 +10,6 @@ import { loadGameFeelSettings, saveGameFeelSettings } from './settings';
  * usable from plain React UI (App.tsx/Hud.tsx) without a Babylon Scene, so it
  * can be wired up before the 3D gameFeel integration lands. */
 const sharedAudio = new GameFeelAudio();
-
-/** Web Audio must only ever start/resume after a real user gesture. We never
- * call anything on `sharedAudio` until at least one pointerdown/keydown has
- * been observed anywhere on the page (e.g. clicking "혼자 연습", typing in a
- * form, pressing a key) -- this is page-load-safe even though `sharedAudio`
- * itself is constructed eagerly above (construction does not touch the
- * AudioContext; that only happens lazily inside `ensureContext()`). */
-let gestureSeen = false;
-if (typeof window !== 'undefined') {
-  const onGesture = () => {
-    gestureSeen = true;
-    window.removeEventListener('pointerdown', onGesture, true);
-    window.removeEventListener('keydown', onGesture, true);
-  };
-  window.addEventListener('pointerdown', onGesture, true);
-  window.addEventListener('keydown', onGesture, true);
-}
 
 // Impact-speed thresholds (m/s) below which a contact sound is skipped --
 // avoids a buzz of clicks/thuds from a stream of near-stationary taps.
@@ -64,7 +48,7 @@ export function useGameFeelAudio(): GameFeelAudioApi {
   const setVolume = useCallback((value: number) => setVolumeState(Math.max(0, Math.min(1, value))), []);
 
   const playEvents = useCallback((events: readonly PhysicsEvent[]) => {
-    if (!gestureSeen) return;
+    if (!hasUserGesture()) return;
     for (const ev of events) {
       if (ev.type === 'ball-ball') { if (ev.speed >= BALL_HIT_MIN_SPEED) sharedAudio.ballHit(ev.speed); }
       else if (ev.speed >= CUSHION_HIT_MIN_SPEED) sharedAudio.cushionHit(ev.speed);
@@ -72,12 +56,12 @@ export function useGameFeelAudio(): GameFeelAudioApi {
   }, []);
 
   const playCueStrike = useCallback((power: number) => {
-    if (!gestureSeen) return;
+    if (!hasUserGesture()) return;
     sharedAudio.cueStrike(power);
   }, []);
 
   const playOutcome = useCallback((kind: ShotOutcome['kind']) => {
-    if (!gestureSeen) return;
+    if (!hasUserGesture()) return;
     if (kind === 'score' || kind === 'finish-win') sharedAudio.score(0);
     else if (kind === 'cloth-tear') sharedAudio.clothTear();
     else sharedAudio.miss();

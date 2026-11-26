@@ -27,6 +27,7 @@ import type { ClothTear } from './render/clothTearVisual';
 import { practiceApi } from './net/practiceApi';
 import type { ShotInput } from './game/types';
 import { useGameFeelAudio } from './render/gameFeel/useGameFeelAudio';
+import { useBackgroundMusic } from './render/gameFeel/useBackgroundMusic';
 
 type TopMode = 'menu' | 'local' | 'online' | 'signup' | 'login' | 'profile';
 
@@ -61,6 +62,12 @@ export default function App() {
   const resultKey = activeResult ? JSON.stringify(activeResult) : '';
   const resultReason = activeResult?.reason;
   const audio = useGameFeelAudio();
+  // Background music plays through menu/setup/lobby/match/results -- it's
+  // meant to keep the whole session feeling alive, not just the menus -- and
+  // only pauses for the cloth-tear cutscene's own dramatic beat. Account
+  // screens (signup/login/profile) stay quiet.
+  const musicShouldPlay = (topMode === 'menu' || topMode === 'local' || topMode === 'online') && !tearCutscene;
+  const music = useBackgroundMusic(musicShouldPlay);
   const outcomeKind = hud?.lastOutcome?.kind;
   const outcomeMessage = hud?.lastOutcome?.message;
   const outcomeMoving = hud?.moving;
@@ -239,6 +246,7 @@ export default function App() {
   if (topMode === 'menu') {
     return (
       <div className="screen-center">
+        <MusicControl standalone muted={music.musicMuted} volume={music.musicVolume} onToggleMute={() => music.setMusicMuted(!music.musicMuted)} onVolumeChange={music.setMusicVolume} />
         <div className="panel home-panel">
           <div className="panel-kicker">DAMAPAN BILLIARDS</div>
           <h1><Brand /></h1>
@@ -262,7 +270,12 @@ export default function App() {
 
   if (topMode === 'local') {
     if (!engine) {
-      return <SetupScreen onStart={handleStart} />;
+      return (
+        <>
+          <SetupScreen onStart={handleStart} />
+          <MusicControl standalone muted={music.musicMuted} volume={music.musicVolume} onToggleMute={() => music.setMusicMuted(!music.musicMuted)} onVolumeChange={music.setMusicVolume} />
+        </>
+      );
     }
     return (
       <div className="game-root">
@@ -274,6 +287,7 @@ export default function App() {
         {showResult && engine.result && !engine.practiceResult && <ResultScreen result={engine.result} me={0} onRematch={handleRestart} onLobby={() => setEngine(null)} canReturnLobby onHome={() => {setEngine(null);setTopMode('menu');}} />}
         <div className="game-actions">
           <SoundControl muted={audio.muted} volume={audio.volume} onToggleMute={() => audio.setMuted(!audio.muted)} onVolumeChange={audio.setVolume} />
+          <MusicControl muted={music.musicMuted} volume={music.musicVolume} onToggleMute={() => music.setMusicMuted(!music.musicMuted)} onVolumeChange={music.setMusicVolume} />
           <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
           <button
             className="back-btn"
@@ -294,20 +308,23 @@ export default function App() {
   // online mode
   if (!room.snapshot || room.snapshot.phase === 'lobby') {
     return (
-      <OnlineLobby
-        snapshot={room.snapshot}
-        sessionId={room.sessionId}
-        error={room.error}
-        connecting={room.connecting}
-        onCreate={room.createRoom}
-        onJoin={room.joinRoom}
-        onSetConfig={room.setConfig}
-        onReady={room.setReady}
-        onBack={() => {
-          room.disconnect();
-          setTopMode('menu');
-        }}
-      />
+      <>
+        <OnlineLobby
+          snapshot={room.snapshot}
+          sessionId={room.sessionId}
+          error={room.error}
+          connecting={room.connecting}
+          onCreate={room.createRoom}
+          onJoin={room.joinRoom}
+          onSetConfig={room.setConfig}
+          onReady={room.setReady}
+          onBack={() => {
+            room.disconnect();
+            setTopMode('menu');
+          }}
+        />
+        <MusicControl standalone muted={music.musicMuted} volume={music.musicVolume} onToggleMute={() => music.setMusicMuted(!music.musicMuted)} onVolumeChange={music.setMusicVolume} />
+      </>
     );
   }
 
@@ -342,6 +359,7 @@ export default function App() {
       />}
       <div className="game-actions">
         <SoundControl muted={audio.muted} volume={audio.volume} onToggleMute={() => audio.setMuted(!audio.muted)} onVolumeChange={audio.setVolume} />
+        <MusicControl muted={music.musicMuted} volume={music.musicVolume} onToggleMute={() => music.setMusicMuted(!music.musicMuted)} onVolumeChange={music.setMusicVolume} />
         <EmotePicker onSend={room.sendEmote} muted={room.emotesMuted} onToggleMute={() => room.setEmotesMuted(value => !value)} />
         <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
         <button
@@ -383,6 +401,34 @@ function SoundControl({ muted, volume, onToggleMute, onVolumeChange }: { muted: 
         disabled={muted}
         onChange={event => onVolumeChange(Number(event.target.value))}
         aria-label="효과음 볼륨"
+      />
+    </div>
+  );
+}
+
+function MusicControl({ muted, volume, onToggleMute, onVolumeChange, standalone }: { muted: boolean; volume: number; onToggleMute: () => void; onVolumeChange: (volume: number) => void; standalone?: boolean }) {
+  return (
+    <div className={`sound-control music-control ${standalone ? 'standalone' : ''}`}>
+      <button
+        type="button"
+        className={`sound-mute ${muted ? 'muted' : ''}`}
+        onClick={onToggleMute}
+        aria-pressed={muted}
+        aria-label={muted ? '배경음악 켜기' : '배경음악 끄기'}
+        title={muted ? '배경음악 켜기' : '배경음악 끄기'}
+      >
+        {muted ? '🎵' : '🎶'}
+      </button>
+      <input
+        type="range"
+        className="sound-volume"
+        min={0}
+        max={1}
+        step={0.05}
+        value={volume}
+        disabled={muted}
+        onChange={event => onVolumeChange(Number(event.target.value))}
+        aria-label="배경음악 볼륨"
       />
     </div>
   );

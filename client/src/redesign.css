@@ -168,3 +168,39 @@ body {
   .game-root { padding: 150px 8px 150px 8px; }
   .game-root .hud-center-top { top: auto; }
 }
+
+/* ---- background-music control. Inside a match's .game-actions toolbar it
+ * rides the existing .sound-control styling (hud-layout.css) automatically,
+ * same as the SFX control. On the screens with no toolbar of their own (home
+ * menu, solo setup, online lobby) it renders `standalone`, fixed to a corner
+ * so it never competes with each screen's own centered panel. */
+.music-control.standalone {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #fbfaf1e8;
+  border: 1px solid #c9d3c8;
+  box-shadow: 0 4px 14px #1f7a5226;
+  z-index: 5;
+}
+.music-control.standalone .sound-mute {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.music-control.standalone .sound-mute.muted { opacity: .55; }
+.music-control.standalone .sound-volume { width: 64px; accent-color: #1f7a52; cursor: pointer; }
+.music-control.standalone .sound-volume:disabled { opacity: .4; cursor: default; }
