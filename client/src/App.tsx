@@ -4,6 +4,7 @@ import './App.css';
 import './bright.css';
 import './identity.css';
 import './hud-layout.css';
+import './redesign.css';
 import { identityApi, type Account, type Records } from './net/identityApi';
 import { CONTROL_MAP } from './render/gameControls';
 import { SignUpScreen } from './ui/identity/SignUpScreen';

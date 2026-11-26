@@ -1,0 +1,127 @@
+/* Decisive visual pass for every non-match screen (entry, login/signup, mode
+ * select, solo setup, online lobby/room). Imported last (after App.css,
+ * bright.css, identity.css, hud-layout.css) so it is the final word for every
+ * selector it touches. A later increment ("bright.css") had flattened the
+ * original, more game-like .menu-choice/.panel treatment down to thin plain
+ * cards with hairline dividers -- this restores and goes further than the
+ * original intent: a real felt-green backdrop, a proper badge for the logo,
+ * and cards with actual depth/hierarchy instead of a stack of thin lines.
+ * The 3D table/ball/cue scene itself is untouched by this file. */
+
+body {
+  background:
+    radial-gradient(ellipse 900px 600px at 50% -10%, #1f3a2c, transparent),
+    radial-gradient(ellipse 1200px 800px at 50% 110%, #16281f, transparent),
+    #10190f;
+}
+
+.screen-center { padding: 40px 20px; }
+
+.panel {
+  max-width: 560px;
+  padding: 36px 40px 34px;
+  border-radius: 20px;
+  background: #fbfaf1;
+  border: 1px solid #c9d3c8;
+  border-top: 6px solid #1f7a52;
+  box-shadow: 0 24px 60px #0a160fb0, 0 2px 0 #ffffff80 inset;
+}
+
+.panel-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: #1f7a52;
+}
+
+.panel h1 { font-size: 30px; }
+
+.panel-rule {
+  height: 2px;
+  background: linear-gradient(90deg, #1f7a52, #c9d3c8 70%, transparent);
+}
+
+/* ---- entry screen ---- */
+
+.home-panel { max-width: 580px; padding: 44px 46px 40px; text-align: center; }
+.home-panel .panel-kicker { text-align: center; }
+.home-panel .panel-rule { margin-left: auto; margin-right: auto; }
+.home-panel .brand {
+  justify-content: center;
+  gap: 16px;
+  font-size: 46px;
+  font-weight: 900;
+  margin-bottom: 10px;
+  color: #163828;
+}
+.home-panel .brand img {
+  width: 68px !important;
+  height: 68px !important;
+  padding: 10px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #eaf6ec, #bfe0c8 70%);
+  box-shadow: 0 6px 16px #1f7a5240, inset 0 0 0 2px #ffffffb0;
+}
+.home-intro { font-size: 16px; margin: 4px 0 24px; color: #3d5a4d; }
+
+.identity-entry { gap: 10px; margin: 4px 0 18px; }
+.identity-entry button {
+  min-height: 42px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid #1f7a52;
+  background: #fff;
+  color: #1f7a52;
+}
+.identity-entry button:first-child { background: #1f7a52; color: #fff; }
+.identity-entry button:hover { filter: brightness(1.06); }
+
+.menu-choice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 14px;
+  padding: 20px 22px;
+  text-align: left;
+  border-radius: 14px;
+  border: 1px solid #c9d3c8;
+  background: linear-gradient(120deg, #eef6ee, #fbfaf1 65%);
+  box-shadow: 0 4px 14px #1f7a5214;
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+.menu-choice::before {
+  content: '';
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #1f7a52 radial-gradient(circle at 35% 30%, #4aa876, #1f7a52 70%);
+  box-shadow: inset 0 0 0 2px #ffffff40;
+}
+.home-panel .menu-choice:nth-of-type(1)::before { background-image: radial-gradient(circle at 35% 30%, #e9e3c6, #cdbf86 70%); }
+.menu-choice:hover { transform: translateY(-2px); border-color: #1f7a52; box-shadow: 0 10px 22px #1f7a5226; }
+.menu-choice-title { font-size: 18px; font-weight: 800; color: #163828; }
+.menu-choice-title::after { color: #1f7a52; }
+.menu-choice-sub { font-size: 13.5px; color: #496057; }
+
+@media (max-width: 720px) {
+  .home-panel { padding: 30px 22px; }
+  .home-panel .brand { font-size: 34px; gap: 10px; }
+  .home-panel .brand img { width: 52px !important; height: 52px !important; }
+  .menu-choice { padding: 16px; gap: 12px; }
+  .menu-choice::before { width: 36px; height: 36px; }
+}
+
+/* ---- setup / lobby buttons, shared with the entry screen's .panel ---- */
+
+.start-btn, .invite-btn {
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 10px;
+}
+.setup-choices { border-radius: 10px; padding: 4px; }
+.setup-choices button { min-height: 44px; font-size: 14.5px; font-weight: 600; border-radius: 8px; }
+.room-code-plate { font-size: 15px; padding: 10px 14px; }
