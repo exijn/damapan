@@ -79,7 +79,19 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
 
   const maxSteps = Math.ceil(AIM_PREVIEW_REVEAL.maxSimSeconds / PHYSICS_DT);
   for (let i = 0; i < maxSteps; i++) {
-    const preStepVel = { x: cue.vel.x, y: cue.vel.y };
+    // stepPhysics resolves ball-ball contact via exact time-of-impact
+    // sub-stepping, but after resolving it, the SAME call still advances
+    // every ball for whatever time was left in this tick using its new
+    // post-collision velocity (that's correct for the real simulation's
+    // accuracy). Reading positions only after the call returns means a
+    // contact detected early in a tick already has up to one tick's worth of
+    // post-collision drift (at ~10 m/s and 1/240s, up to ~4cm) baked in --
+    // enough to visibly detach the contact marker and object-ball hint from
+    // the ball they're supposed to sit on. Snapshotting every ball's
+    // pre-step pos/vel lets the exact at-contact position be rewound from
+    // the event's own recorded time, independent of that same-tick drift.
+    const preStep = new Map(sim.map((b) => [b.id, { pos: { x: b.pos.x, y: b.pos.y }, vel: { x: b.vel.x, y: b.vel.y } }]));
+    const stepStartElapsed = elapsed;
     stepPhysics(sim, PHYSICS_DT, elapsed, events, spec);
     elapsed += PHYSICS_DT;
     const stepLength = Math.hypot(cue.pos.x - prevCuePos.x, cue.pos.y - prevCuePos.y);
@@ -93,17 +105,25 @@ export function simulateAimPreview(cueId: string, balls: Ball[], input: ShotInpu
         if (ev.type === 'ball-ball') {
           objectBallId = ev.a === cueId ? ev.b : ev.a;
           const target = sim.find((b) => b.id === objectBallId);
-          // Use the cue ball's travel direction from just before this step
-          // (pre-collision) -- by the time the event is recorded its
-          // velocity already reflects the collision response.
-          const speed = Math.hypot(preStepVel.x, preStepVel.y);
-          if (target && speed > 1e-6) {
-            const dx = preStepVel.x / speed, dy = preStepVel.y / speed;
-            const diameter = cue.radius + target.radius; // == 2R for same-radius balls
-            const lateral = dx * (target.pos.y - prevCuePos.y) - dy * (target.pos.x - prevCuePos.x);
-            contact = { target: objectBallId === 'white' || objectBallId === 'yellow' ? objectBallId : 'red', offset: lateral / diameter };
+          const dtIntoTick = ev.t - stepStartElapsed;
+          const cuePre = preStep.get(cueId)!;
+          const cueAtContact = { x: cuePre.pos.x + cuePre.vel.x * dtIntoTick, y: cuePre.pos.y + cuePre.vel.y * dtIntoTick };
+          endPoint = cueAtContact;
+          if (target) {
+            const objPre = preStep.get(objectBallId)!;
+            const objAtContact = { x: objPre.pos.x + objPre.vel.x * dtIntoTick, y: objPre.pos.y + objPre.vel.y * dtIntoTick };
+            // Use the cue ball's travel direction from just before this step
+            // (pre-collision) -- by the time the event is recorded its
+            // velocity already reflects the collision response.
+            const speed = Math.hypot(cuePre.vel.x, cuePre.vel.y);
+            if (speed > 1e-6) {
+              const dx = cuePre.vel.x / speed, dy = cuePre.vel.y / speed;
+              const diameter = cue.radius + target.radius; // == 2R for same-radius balls
+              const lateral = dx * (objAtContact.y - cueAtContact.y) - dy * (objAtContact.x - cueAtContact.x);
+              contact = { target: objectBallId === 'white' || objectBallId === 'yellow' ? objectBallId : 'red', offset: lateral / diameter };
+            }
+            objectBallAtContact = { pos: objAtContact, vel: { ...target.vel } };
           }
-          if (target) objectBallAtContact = { pos: { ...target.pos }, vel: { ...target.vel } };
         }
       }
     } else {
