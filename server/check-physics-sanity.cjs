@@ -57,17 +57,12 @@ for (const mode of ['fourball', 'threecushion']) {
   const result = shot(mode, 1, 0, 0, .16);
   const circuit = 2 * (TABLE_SPECS[mode].width + TABLE_SPECS[mode].height);
   console.log(mode, '100% center travel:', result.distance.toFixed(3), 'm =', (result.distance / circuit).toFixed(3), 'circuits');
-  // Re-baselined twice: first for the corrected full-power cue-tip speed
-  // (~4 m/s, elite-player-measurement calibrated -- see constants.ts's
-  // POWER_CURVE comment), which on its own only reached ~1.0 circuits (a
-  // diagnosed, reported shortfall -- cushion restitution/friction were not
-  // the bottleneck; the cloth's sliding friction re-engaging after every
-  // square-ish cushion bounce was). The product owner then explicitly chose
-  // the 3-4 circuit gameplay target over matching literature friction
-  // values (see constants.ts's SLIDING_FRICTION_*/CUSHION_RESTITUTION_*
-  // comments for the resulting detuned constants), while keeping the ~4 m/s
-  // tip speed unchanged -- travel distance is fixed via rolling/cushion
-  // resistance, not by hitting harder. Locking down this final number.
-  const currentCircuits = mode === 'fourball' ? 3.485 : 3.149;
-  assert(Math.abs(result.distance / circuit - currentCircuits) < .03);
+  // A prior increment detuned SLIDING_FRICTION_*/CUSHION_RESTITUTION_* well
+  // below their literature values specifically to stretch this number out to
+  // 3-4 circuits. Direct play showed that trade looks wrong (balls glide
+  // with no visible deceleration), so those constants are back at the
+  // literature values (see constants.ts) and this number is a measurement,
+  // not a target -- only asserting it's in a sane range, not pinned to a
+  // specific figure.
+  assert(result.distance / circuit > 0.5 && result.distance / circuit < 2, `${mode} full-power travel out of sane range: ${(result.distance/circuit).toFixed(3)} circuits`);
 }
