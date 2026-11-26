@@ -351,3 +351,82 @@
   .game-root .player-plate-emote,
   .game-root .scoreboard .player-plate:nth-last-child(-n + 2) .player-plate-emote { left: calc(100% + 10px); right: auto; top: 0; }
 }
+
+/* Redesign pass: every earlier increment shrank these panels a little further
+ * until the scoreboard, top-right toolbar, contact panel, and bottom dock all
+ * read as tiny, cropped cards on a real desktop viewport. This is the true
+ * final word in the cascade (last rules, same file) and deliberately goes
+ * larger than any prior increment, not just back to the oldest App.css
+ * numbers. Desktop-only -- the dedicated mobile breakpoints above keep their
+ * own, more conservative sizing. */
+@media (min-width: 721px) {
+  .game-root .scoreboard { width: 248px; gap: 9px; padding: 9px; border-radius: 14px; }
+  .game-root .scoreboard .player-plate,
+  .game-root .scoreboard.players-3 .player-plate,
+  .game-root .scoreboard.players-4 .player-plate {
+    width: 230px;
+    min-height: 92px;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+  }
+  .game-root .player-plate-avatar,
+  .game-root .scoreboard.players-3 .player-plate-avatar,
+  .game-root .scoreboard.players-4 .player-plate-avatar {
+    width: 78px !important;
+    height: 78px !important;
+    border-radius: 10px;
+  }
+  .game-root .player-plate-name { font-size: 15px; font-weight: 800; gap: 6px; }
+  .game-root .player-plate-score { font-size: 36px; }
+  .game-root .player-plate-target { font-size: 14px; }
+  .game-root .player-plate-finish { font-size: 12px; margin-top: 4px; }
+  .game-root .score-ball { width: 13px; height: 13px; }
+
+  .game-root .hud-mode-pill, .game-root .hud-cushion-counter {
+    font-size: 13px;
+    padding: 6px 11px;
+    border-radius: 7px;
+  }
+  .game-root .hud-center-top { top: 58px; }
+  .game-root .turn-clock { font-size: 32px; padding: 6px 12px; }
+  .game-root .hud-banner { font-size: 16px; font-weight: 700; padding: 9px 16px; border-radius: 8px; }
+  .game-root .hud-outcome { font-size: 15px; padding: 7px 14px; }
+  .game-root .hud-next-player { font-size: 13px; }
+
+  .game-actions {
+    gap: 10px;
+    padding: 6px;
+    background: #17241df0;
+    border: 1px solid #72836b;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px #14291924;
+  }
+  .game-actions .help-trigger, .game-actions .back-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 14.5px;
+    font-weight: 600;
+    border-radius: 7px;
+  }
+  .game-actions .sound-control { min-height: 44px; padding: 0 12px; gap: 8px; border-radius: 7px; }
+  .game-actions .sound-mute { width: 26px; height: 26px; font-size: 18px; }
+  .game-actions .sound-volume { width: 86px; }
+  .game-actions .emote-trigger { width: 44px; height: 44px; border-radius: 7px; font-size: 18px; }
+  .game-actions .emote-mute { min-height: 44px; font-size: 14.5px; border-radius: 7px; }
+
+  .game-root .contact-panel { width: 218px; padding: 14px 16px; border-radius: 12px; }
+  .game-root .contact-panel-title { font-size: 15px; }
+  .game-root .contact-diagram { width: 190px; height: 122px; margin-top: 6px; }
+  .game-root .contact-panel-caption { font-size: 14px; }
+  .game-root .contact-panel-note { font-size: 11.5px; margin-top: 8px; }
+
+  .game-root .hud-dock { padding: 16px 26px 14px; border-radius: 16px; }
+  .game-root .hud-dock-row { gap: 30px; }
+  .game-root .hud-field-label { font-size: 12.5px; }
+  .game-root .hud-field-value { font-size: 15px; width: 40px; }
+  .game-root .hud-power .bar { width: 230px; height: 17px; border-radius: 9px; }
+  .game-root .spin-box { width: 58px; height: 58px; }
+  .game-root .spin-dot { width: 14px; height: 14px; margin: -7px; }
+  .game-root .hud-camera-pill { font-size: 13.5px; padding: 7px 14px; }
+}
