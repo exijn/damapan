@@ -1,5 +1,5 @@
 import { Brand } from './ui/Brand';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import './App.css';
 import './bright.css';
 import './identity.css';
@@ -30,6 +30,12 @@ import { useGameFeelAudio } from './render/gameFeel/useGameFeelAudio';
 import { useBackgroundMusic } from './render/gameFeel/useBackgroundMusic';
 
 type TopMode = 'menu' | 'local' | 'online' | 'signup' | 'login' | 'profile';
+
+// Pointer clicks on match controls should return keyboard play to the table.
+// Keep keyboard-activated buttons focused so Tab/Enter users can navigate them.
+const releasePointerFocus = (event: MouseEvent<HTMLElement>) => {
+  if (event.detail > 0) event.currentTarget.blur();
+};
 
 export default function App() {
   const [topMode, setTopMode] = useState<TopMode>(() => new URLSearchParams(location.search).has('room') || sessionStorage.getItem('damapan-room') ? 'online' : 'menu');
@@ -154,22 +160,22 @@ export default function App() {
     const timer = window.setTimeout(() => setHelpOpen(true), 0);
     return () => window.clearTimeout(timer);
   }, [room.snapshot?.phase]);
+  const closeHelp = useCallback(() => {
+    setHelpOpen(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, []);
   useEffect(() => {
     const onHelpKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === '?' && topMode !== 'menu' && (engine || room.snapshot?.phase === 'playing')) {
-        event.preventDefault(); setHelpOpen(value => !value);
+        event.preventDefault();
+        if (helpOpen) closeHelp(); else setHelpOpen(true);
       }
-      if (event.key === 'Escape') setHelpOpen(false);
+      if (event.key === 'Escape' && helpOpen) closeHelp();
     };
     window.addEventListener('keydown', onHelpKey);
     return () => window.removeEventListener('keydown', onHelpKey);
-  }, [topMode, engine, room.snapshot?.phase]);
-
-  const closeHelp = () => {
-    setHelpOpen(false);
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  };
+  }, [topMode, engine, room.snapshot?.phase, helpOpen, closeHelp]);
 
   const handleStart = (m: GameMode, p0: PlayerConfig) => {
     setTearCutscene(null); setShowResult(false);
@@ -288,7 +294,7 @@ export default function App() {
         <div className="game-actions">
           <SoundControl muted={audio.muted} volume={audio.volume} onToggleMute={() => audio.setMuted(!audio.muted)} onVolumeChange={audio.setVolume} />
           <MusicControl muted={music.musicMuted} volume={music.musicVolume} onToggleMute={() => music.setMusicMuted(!music.musicMuted)} onVolumeChange={music.setMusicVolume} />
-          <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
+          <button className="help-trigger" onClick={event => { setHelpOpen(true); releasePointerFocus(event); }}>조작법 ?</button>
           <button
             className="back-btn"
             onMouseDown={(e) => e.preventDefault()}
@@ -348,6 +354,7 @@ export default function App() {
         text: QUICK_EMOTES.find(emote => emote.id === visibleEmote.emoteId)?.label ?? '',
         onDone: () => setDismissedEmote(visibleEmote.serial),
       } : undefined} />
+      {room.error && <div className="practice-server-error" role="alert">{room.error}</div>}
       {showResult && room.snapshot.result && <ResultScreen
         result={room.snapshot.result}
         me={room.snapshot.players.findIndex(player => player.sessionId === room.sessionId)}
@@ -361,7 +368,7 @@ export default function App() {
         <SoundControl muted={audio.muted} volume={audio.volume} onToggleMute={() => audio.setMuted(!audio.muted)} onVolumeChange={audio.setVolume} />
         <MusicControl muted={music.musicMuted} volume={music.musicVolume} onToggleMute={() => music.setMusicMuted(!music.musicMuted)} onVolumeChange={music.setMusicVolume} />
         <EmotePicker onSend={room.sendEmote} muted={room.emotesMuted} onToggleMute={() => room.setEmotesMuted(value => !value)} />
-        <button className="help-trigger" onClick={() => setHelpOpen(true)}>조작법 ?</button>
+        <button className="help-trigger" onClick={event => { setHelpOpen(true); releasePointerFocus(event); }}>조작법 ?</button>
         <button
           className="back-btn"
           onMouseDown={(e) => e.preventDefault()}
@@ -384,7 +391,7 @@ function SoundControl({ muted, volume, onToggleMute, onVolumeChange }: { muted: 
       <button
         type="button"
         className={`sound-mute ${muted ? 'muted' : ''}`}
-        onClick={onToggleMute}
+        onClick={event => { onToggleMute(); releasePointerFocus(event); }}
         aria-pressed={muted}
         aria-label={muted ? '효과음 켜기' : '효과음 끄기'}
         title={muted ? '효과음 켜기' : '효과음 끄기'}
@@ -400,6 +407,7 @@ function SoundControl({ muted, volume, onToggleMute, onVolumeChange }: { muted: 
         value={volume}
         disabled={muted}
         onChange={event => onVolumeChange(Number(event.target.value))}
+        onPointerUp={event => event.currentTarget.blur()}
         aria-label="효과음 볼륨"
       />
     </div>
@@ -412,7 +420,7 @@ function MusicControl({ muted, volume, onToggleMute, onVolumeChange, standalone 
       <button
         type="button"
         className={`sound-mute ${muted ? 'muted' : ''}`}
-        onClick={onToggleMute}
+        onClick={event => { onToggleMute(); releasePointerFocus(event); }}
         aria-pressed={muted}
         aria-label={muted ? '배경음악 켜기' : '배경음악 끄기'}
         title={muted ? '배경음악 켜기' : '배경음악 끄기'}
@@ -428,6 +436,7 @@ function MusicControl({ muted, volume, onToggleMute, onVolumeChange, standalone 
         value={volume}
         disabled={muted}
         onChange={event => onVolumeChange(Number(event.target.value))}
+        onPointerUp={event => event.currentTarget.blur()}
         aria-label="배경음악 볼륨"
       />
     </div>

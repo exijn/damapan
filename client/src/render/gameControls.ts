@@ -112,14 +112,14 @@ export class GameControls {
     return null;
   }
 
-  /** Fires exactly once per completed charge: returns 'shoot' only on the
-   * keyup that ends a charge Space actually started. A charge that was
-   * cancelled first (cancelCharge/clear) is no longer `charging`, so the
-   * matching keyup is a no-op here -- it can never fire. */
-  keyUp(event: KeyboardEvent): 'shoot' | null {
+  /** Fires exactly once per completed charge. The caller checks focus and
+   * turn ownership again at release; a blocked release cancels the charge
+   * even when no render frame ran between the UI change and keyup. */
+  keyUp(event: KeyboardEvent, canRelease = true): 'shoot' | null {
     const key = event.key.toLowerCase();
     this.held.delete(key);
     if (key === CONTROL_KEYS.shoot && this.charging) {
+      if (!canRelease) { this.cancelCharge(); return null; }
       this.charging = false;
       return 'shoot';
     }

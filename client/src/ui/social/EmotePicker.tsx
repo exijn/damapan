@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EMOTE_COOLDOWN_MS, QUICK_EMOTES, type QuickEmoteId } from './emotes';
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
 }
 
 export function EmotePicker({ onSend, muted, onToggleMute }: Props) {
+  const pickerRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [readyAt, setReadyAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -18,6 +19,19 @@ export function EmotePicker({ onSend, muted, onToggleMute }: Props) {
     const id = window.setInterval(() => setNow(Date.now()), 100);
     return () => window.clearInterval(id);
   }, [readyAt]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => {
+      setOpen(false);
+      if (document.activeElement instanceof HTMLElement && pickerRef.current?.contains(document.activeElement)) document.activeElement.blur();
+    };
+    const onPointerDown = (event: PointerEvent) => { if (!pickerRef.current?.contains(event.target as Node)) close(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('keydown', onKeyDown); };
+  }, [open]);
 
   const onCooldown = now < readyAt;
   const cooldownPct = onCooldown ? Math.max(0, Math.min(1, (readyAt - now) / EMOTE_COOLDOWN_MS)) : 0;
@@ -32,11 +46,11 @@ export function EmotePicker({ onSend, muted, onToggleMute }: Props) {
   };
 
   return (
-    <div className="emote-picker">
+    <div className="emote-picker" ref={pickerRef}>
       <button
         type="button"
         className="emote-trigger"
-        onClick={() => setOpen((v) => !v)}
+        onClick={event => { if (open) event.currentTarget.blur(); setOpen(!open); }}
         aria-expanded={open}
         aria-label="빠른 메시지"
       >

@@ -97,6 +97,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
           <div className="panel-kicker">대기실</div>
           <h1>초대를 기다리는 중</h1>
           <div className="panel-rule" />
+          {error && <p className="setup-note" role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
 
           <div className="room-code-plate">
             <div>
@@ -130,12 +131,12 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
 
           <div className="setup-section">
             <div className="setup-label">참가자 {snapshot.lobbyPlayers.length}/{snapshot.capacity}</div>
-            <p className="setup-note">다마판 개인전: 1·3번은 흰 공, 2·4번은 노란 공을 공유합니다. 점수는 개인별로 계산하며 미스·파울이면 다음 자리로 넘어갑니다.</p>
+            <p className="setup-note">경기 시작 시 순서를 무작위로 정합니다. 흰 공과 노란 공은 사람과 관계없이 차례가 넘어갈 때마다 바뀝니다. 점수는 개인별로 계산합니다.</p>
             <div className="player-row-list">
-              {snapshot.lobbyPlayers.map((p, i) => (
+              {snapshot.lobbyPlayers.map((p) => (
                 <div key={p.sessionId} className={`player-row ${p.ready ? 'ready' : ''}`}>
                   <span className="dot" />
-                  <span className="name">{p.name} · {i % 2 === 0 ? '흰 공' : '노란 공'}<span className="player-conditions">다마 {p.targetScoreDraft} · {snapshot.mode === 'threecushion' ? '3쿠션' : `마무리 쿠션 ${p.finishCushionMinDraft}`}</span></span>
+                  <span className="name">{p.name}<span className="player-conditions">다마 {p.targetScoreDraft} · {snapshot.mode === 'threecushion' ? '3쿠션' : `마무리 쿠션 ${p.finishCushionMinDraft}`}</span></span>
                   {p.sessionId === snapshot.hostSessionId && <span className="host-tag">방장</span>}
                   <span className="status">{p.ready ? '준비 완료' : '대기 중'}</span>
                 </div>
@@ -150,7 +151,7 @@ export function OnlineLobby({ snapshot, sessionId, error, connecting, onCreate, 
           {snapshot.mode === 'fourball' && !isHost && <p className="setup-note">뒷빵 {snapshot.backPenalty ? '켜짐' : '꺼짐'} · 첫 득점 전 빡마다 -1점</p>}
 
           <div className="setup-section" style={{ marginTop: 22 }}>
-            <button className="start-btn" onClick={() => onReady(!me?.ready)}>
+            <button className="start-btn" disabled={Boolean(error) || connecting || !me} onClick={() => onReady(!me?.ready)}>
               {me?.ready ? '준비 취소' : '준비 완료'}
             </button>
           </div>

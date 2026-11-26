@@ -93,7 +93,8 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const action = controls.keyUp(e);
+      const canRelease = GameControls.ownsFocus(helpOpenRef.current) && isMyTurn() && !pendingShot;
+      const action = controls.keyUp(e, canRelease);
       // Re-validated against the latest snapshot right here, not a stale
       // flag captured at keydown -- a charge that survived to release still
       // cannot fire if the turn or shot-pending state changed in between.
@@ -106,6 +107,8 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     window.addEventListener('keyup', onKeyUp);
     const clearKeys = () => { controls.clear(); pendingShot = null; };
     window.addEventListener('blur', clearKeys);
+    const cancelOnUiPointer = (event: PointerEvent) => { if (event.target !== canvas) controls.clear(); };
+    window.addEventListener('pointerdown', cancelOnUiPointer, true);
 
     babylonEngine.runRenderLoop(() => {
       const snap = snapshotRef.current;
@@ -271,6 +274,7 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearKeys);
+      window.removeEventListener('pointerdown', cancelOnUiPointer, true);
       window.removeEventListener('resize', onResize);
       babylonEngine.dispose();
     };

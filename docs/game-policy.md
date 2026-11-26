@@ -28,7 +28,7 @@ This document is the authoritative policy for the rebuild. IDs are stable. The s
 
 ## Replaceable rebuild targets
 
-Physics equations, coefficients, spin, cushion response, stroke feel, cue interaction, trajectory guides, rendering library, scene layout, cue animation, HUD styling, and internal structure may change. Target enjoyable play inspired by <https://k2bil.vercel.app/>. A full-power shot should travel approximately 3–4 table circuits **in each mode** as a gameplay calibration target, not a measured average adult stroke. No K2Bil engine version or numeric parameter is asserted. Use `reference-shots.template.json` for observed comparisons and `visual-acceptance.md` for presentation review.
+Physics equations, coefficients, spin, cushion response, stroke feel, cue interaction, trajectory guides, rendering library, scene layout, cue animation, HUD styling, and internal structure may change. Target enjoyable play inspired by <https://k2bil.vercel.app/>. The latest direct-play decision (2026-11-26) sets a full-power ordinary center shot at approximately 2–3 table circuits **in each mode** as a gameplay calibration target, not a measured average adult stroke. No K2Bil engine version or numeric parameter is asserted. Use `reference-shots.template.json` for observed comparisons and `visual-acceptance.md` for presentation review.
 
 ## Resolved decisions
 

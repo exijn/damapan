@@ -37,7 +37,11 @@ export function useRoom() {
       onOpen();
     };
     ws.onerror = () => setError('서버에 연결할 수 없습니다.');
-    ws.onclose = () => setConnecting(false);
+    ws.onclose = () => {
+      if (wsRef.current !== ws) return;
+      setConnecting(false);
+      setError('서버 연결이 끊어졌습니다. 새로고침하면 다시 참가를 시도합니다.');
+    };
     ws.onmessage = (ev) => {
       const msg: ServerMessage = JSON.parse(ev.data);
       if (msg.type === 'joined') {

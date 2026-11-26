@@ -145,11 +145,16 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         }
       }
     };
-    const onKeyUp = (e: KeyboardEvent) => { if (controls.keyUp(e) === 'shoot') fireShot(); };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const canRelease = GameControls.ownsFocus(helpOpenRef.current) && engine.canShoot() && !pendingShot && !tearFocusRef.current;
+      if (controls.keyUp(e, canRelease) === 'shoot') fireShot();
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     const clearKeys = () => { controls.clear(); };
     window.addEventListener('blur', clearKeys);
+    const cancelOnUiPointer = (event: PointerEvent) => { if (event.target !== canvas) controls.clear(); };
+    window.addEventListener('pointerdown', cancelOnUiPointer, true);
 
     const PHYSICS_SUBSTEP = 1 / 240;
     let physicsAccumulator = 0;
@@ -320,6 +325,7 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearKeys);
+      window.removeEventListener('pointerdown', cancelOnUiPointer, true);
       window.removeEventListener('resize', onResize);
       babylonEngine.dispose();
     };

@@ -37,7 +37,12 @@ const connect = async () => {
    group[i].send({type:'join',roomId:a.snapshot.roomId,name:'QA-'+i});
    await wait(() => group[i].id && a.snapshot.lobbyPlayers.length===i+1);
   }
-  for(const c of group) c.send({type:'ready',ready:true});
+  // A ready toggle must reach every viewer before the room starts. This
+  // catches a stale roster even when the host's own button has updated.
+  a.send({type:'ready',ready:true});
+  await wait(() => group.every(c => c.snapshot?.phase==='lobby' && c.snapshot.lobbyPlayers[0]?.ready));
+  for(const c of group) assert.deepEqual(c.snapshot.lobbyPlayers.map(p=>p.ready),[true,...Array(count-1).fill(false)]);
+  for(const c of group.slice(1)) c.send({type:'ready',ready:true});
   // Match start now holds the break behind a real 5s server-owned countdown
   // before the first real turn deadline appears -- wait for that deadline
   // (not just "!moving", which is already true throughout the countdown)

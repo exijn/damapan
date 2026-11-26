@@ -68,6 +68,16 @@ assert.equal(controls.charging,false);
 assert.equal(controls.power,.4,'cancelling restores the power from before the charge began');
 assert.equal(controls.keyUp(event(' ')),null,'the keyup for a cancelled charge cannot fire');
 
+// A toolbar/modal taking focus or a turn transfer between Space down/up
+// cancels the pending charge even if no animation frame ran between events.
+controls.power=.4;
+controls.keyDown(event(' '),false);
+controls.power=.8;
+assert.equal(controls.keyUp(event(' '),false),null,'release outside game focus must not fire');
+assert.equal(controls.power,.4,'blocked release restores pre-charge power');
+assert.equal(controls.charging,false);
+assert.equal(controls.keyUp(event(' '),true),null,'a later keyup cannot resurrect the shot');
+
 // clear() (blur/modal/turn-loss) also cancels any in-progress charge.
 controls.power=.3;
 controls.keyDown(event(' '),false);
