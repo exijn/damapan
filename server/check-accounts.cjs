@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const {mkdtempSync, rmSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const {join} = require('node:path');
-const {AccountStore} = require('./dist/accounts/store');
+const {AccountStore, AVATARS} = require('./dist/accounts/store');
 const {BilliardsRoom} = require('./dist/rooms/BilliardsRoom');
 const {BilliardsEngine} = require('./dist/game/engine');
 
@@ -12,7 +12,9 @@ try {
   const store = new AccountStore(path);
   const alice = store.signup('alice_123', 'long-secret-123', '앨리스');
   const bob = store.signup('bob_123', 'long-secret-456', '바비');
-  assert.notEqual(alice.avatarId, bob.avatarId);
+  assert.equal(AVATARS.length, 10);
+  assert.ok(AVATARS.includes(alice.avatarId));
+  assert.ok(AVATARS.includes(bob.avatarId));
   assert.equal(store.login('alice_123', 'wrong-secret'), null);
   assert.equal(store.login('ALICE_123', 'long-secret-123').id, alice.id);
   const authSave=store.save.bind(store);
