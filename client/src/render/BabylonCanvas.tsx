@@ -4,7 +4,7 @@ import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
 import { canShowInitialGuide } from '../game/initialTravelGuide';
-import { simulateAimPreview, type AimPreview } from '../game/aimPreview';
+import { simulateAimPreview, AIM_PREVIEW_POWER, type AimPreview } from '../game/aimPreview';
 import { ShotFeedbackTracker, type ShotVisual } from '../game/shotFeedback';
 import { BilliardsEngine } from '../game/engine';
 import type { GameMode, ShotInput, ShotOutcome } from '../game/types';
@@ -250,10 +250,13 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         // one gate interval. The simulation itself is cheap (a few hundred
         // fixed physics steps against a handful of balls), so there is
         // nothing to amortise by delaying it.
-        const key = `${cueBall.id}|${controls.aimAngle.toFixed(4)}|${controls.power.toFixed(3)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBall.pos.x.toFixed(4)}|${cueBall.pos.y.toFixed(4)}`;
+        // power is deliberately excluded from the key and from the simulated
+        // input: the guide always previews at AIM_PREVIEW_POWER so its reach
+        // doesn't shrink while the player is still charging (see aimPreview.ts).
+        const key = `${cueBall.id}|${controls.aimAngle.toFixed(4)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBall.pos.x.toFixed(4)}|${cueBall.pos.y.toFixed(4)}`;
         if (key !== lastGuideKey) {
           lastGuideKey = key;
-          lastGuide = simulateAimPreview(cueBall.id, engine.balls, controls.shotInput(), spec);
+          lastGuide = simulateAimPreview(cueBall.id, engine.balls, { ...controls.shotInput(), power: AIM_PREVIEW_POWER }, spec);
         }
       } else {
         lastGuide = null;

@@ -37,6 +37,16 @@ export const AIM_PREVIEW_REVEAL = {
   maxSimSeconds: 2.5, // safety cap so a freak shot can't run the preview forever
 };
 
+/** Power the guide always previews at, regardless of the player's actual
+ * charge level. Squirt angle and spin-driven curve depend only on the tip
+ * offset (cueStrikeSpeed's squirtAngle formula has no power term), so this
+ * changes how FAR the preview reaches, never the direction it reaches in --
+ * the real first-contact geometry is unaffected. Fixed high so the guide
+ * reliably reaches a real contact (ball or cushion) even while the player has
+ * barely started charging; the actual fired shot still uses the real power
+ * from controls.shotInput(), never this constant. */
+export const AIM_PREVIEW_POWER = 1;
+
 /** Runs the exact same shot creation as a real shot (shared `strikeCueBall`,
  * same squirt/spin/physics constants) on a cloned ball set, so the preview
  * can never drift from what the shot will actually do -- including masse

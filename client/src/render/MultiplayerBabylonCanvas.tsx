@@ -4,7 +4,7 @@ import { Quaternion } from '@babylonjs/core';
 import { useEffect, useRef } from 'react';
 import { TABLE_SPECS } from '../game/tableSpec';
 import { canShowInitialGuide } from '../game/initialTravelGuide';
-import { simulateAimPreview, type AimPreview } from '../game/aimPreview';
+import { simulateAimPreview, AIM_PREVIEW_POWER, type AimPreview } from '../game/aimPreview';
 import { ShotFeedbackTracker, type ShotVisual } from '../game/shotFeedback';
 import { createBall } from '../game/physics';
 import type { ShotInput } from '../game/types';
@@ -201,11 +201,12 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         aimMode: true, pendingShot: Boolean(pendingShot),
       });
       if (canGuide && cueBallForDisplay) {
-        const key = `${cueBallForDisplay.id}|${controls.aimAngle.toFixed(4)}|${controls.power.toFixed(3)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBallForDisplay.x.toFixed(4)}|${cueBallForDisplay.y.toFixed(4)}`;
+        // power excluded here too -- see the matching comment in BabylonCanvas.tsx.
+        const key = `${cueBallForDisplay.id}|${controls.aimAngle.toFixed(4)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBallForDisplay.x.toFixed(4)}|${cueBallForDisplay.y.toFixed(4)}`;
         if (key !== lastGuideKey) {
           lastGuideKey = key;
           const simBalls = snap.balls.map((b) => createBall(b.id, { x: b.x, y: b.y }, spec.ballRadius, spec.ballMass));
-          lastGuide = simulateAimPreview(cueBallForDisplay.id, simBalls, controls.shotInput(), spec);
+          lastGuide = simulateAimPreview(cueBallForDisplay.id, simBalls, { ...controls.shotInput(), power: AIM_PREVIEW_POWER }, spec);
         }
       } else {
         lastGuide = null;
