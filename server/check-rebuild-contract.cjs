@@ -82,11 +82,12 @@ scenario('DP-06', 'four-ball target and finishing cushion apply together', () =>
   adjudicate(e, [rail('white', 0), hit('white', 'red1', 1), hit('white', 'red2', 2)]);
   assert.equal(e.result.reason, 'target-score');
 });
-scenario('DP-06', 'three-cushion does not use the four-ball target setting', () => {
+scenario('DP-06', 'three-cushion wins outright on target score; no finishing-cushion condition applies', () => {
   const e = engine('threecushion'); e.players[0].config.targetScore = 1;
   adjudicate(e, [rail('white', 0), rail('white', 1), rail('white', 2), hit('white', 'yellow', 3), hit('white', 'red1', 4)]);
   assert.equal(e.players[0].score, 1);
-  assert.equal(e.result, null, 'three-cushion ending policy is still open; four-ball target must not end it');
+  assert.equal(e.result.reason, 'target-score', 'reaching target score alone ends a three-cushion match');
+  assert.equal(e.result.winnerIndex, 0);
 });
 scenario('DP-07', 'three-cushion requires three own-cue rails before second distinct object', () => {
   const e = engine('threecushion');
