@@ -57,12 +57,15 @@ for (const mode of ['fourball', 'threecushion']) {
   const result = shot(mode, 1, 0, 0, .16);
   const circuit = 2 * (TABLE_SPECS[mode].width + TABLE_SPECS[mode].height);
   console.log(mode, '100% center travel:', result.distance.toFixed(3), 'm =', (result.distance / circuit).toFixed(3), 'circuits');
-  // A prior increment detuned SLIDING_FRICTION_*/CUSHION_RESTITUTION_* well
-  // below their literature values specifically to stretch this number out to
-  // 3-4 circuits. Direct play showed that trade looks wrong (balls glide
-  // with no visible deceleration), so those constants are back at the
-  // literature values (see constants.ts) and this number is a measurement,
-  // not a target -- only asserting it's in a sane range, not pinned to a
-  // specific figure.
-  assert(result.distance / circuit > 0.5 && result.distance / circuit < 2, `${mode} full-power travel out of sane range: ${(result.distance/circuit).toFixed(3)} circuits`);
+  // Explicit product target: an ordinary full-power center-ball stroke
+  // should travel ~2-3 table circuits in each mode. An earlier increment
+  // detuned SLIDING_FRICTION_*/CUSHION_RESTITUTION_* to literature values,
+  // which direct play showed was too short (<1.5 circuits, settled too
+  // quickly to read as a real "hard shot"). The fix that gets back to 2-3
+  // circuits isn't a single knob: cushionContact() resets a ball to
+  // 'sliding' on every rail hit, so SLIDING_FRICTION_* (not just
+  // ROLLING_FRICTION_MU) is paid again at each bounce and dominates total
+  // travel far more than a single stroke's slide-to-roll transition would
+  // suggest -- see constants.ts for the current values and rationale.
+  assert(result.distance / circuit > 2 && result.distance / circuit < 3, `${mode} full-power travel outside the 2-3 circuit target: ${(result.distance/circuit).toFixed(3)} circuits`);
 }
