@@ -125,3 +125,46 @@ body {
 .setup-choices { border-radius: 10px; padding: 4px; }
 .setup-choices button { min-height: 44px; font-size: 14.5px; font-weight: 600; border-radius: 8px; }
 .room-code-plate { font-size: 15px; padding: 10px 14px; }
+
+/* ---- coordinated match-screen layout ----
+ * Earlier increments enlarged each HUD card independently (bigger avatars,
+ * bigger toolbar buttons, bigger contact panel) without ever reserving space
+ * for them, so at real sizes the scoreboard/contact-panel overlap the table,
+ * the toolbar overlaps the cue-color/mode labels below it, and the bottom
+ * dock sits flush against the viewport edge. Fixing that means the table
+ * itself must be SMALLER than the viewport, not full-bleed with cards
+ * floating on top of it.
+ *
+ * `.hud` is `position:absolute; inset:0` (App.css), so it ignores
+ * `.game-root`'s padding and still spans the true viewport edge-to-edge --
+ * exactly what the HUD cards need to stay pinned to the corners. The canvas
+ * (`.table-canvas`, width/height:100%) is a plain flow child, so it DOES
+ * respect `.game-root`'s padding and shrinks to fit inside it; fitTopCamera
+ * already re-fits the table to whatever canvas size it's given on resize, so
+ * reserving this padding is enough to make "the table fits within the
+ * remaining viewport" -- no camera/render code changes needed.
+ *
+ * Left/right are sized to the width of the widest corner card on that side
+ * (scoreboard+contact-panel on the left, toolbar on the right) rather than
+ * their vertical extent, since those cards are corner-anchored and a 2-4
+ * player scoreboard can run most of the left edge's height. */
+.game-root {
+  box-sizing: border-box;
+  padding: 24px 300px 140px 280px;
+}
+@media (max-width: 1100px) {
+  .game-root { padding: 24px 230px 140px 220px; }
+}
+
+/* The toolbar grew taller than the gap this label stack used to need below
+ * it; without this it visibly overlapped "현재 수구 / 4구". */
+.game-root .hud-center-top { top: 90px; }
+
+@media (max-width: 720px) {
+  /* Mobile already stacks the scoreboard/toolbar inline at the top and the
+   * contact panel/dock as narrow bottom-anchored strips (hud-layout.css) --
+   * reserve just enough top/bottom room for that stacked header and the
+   * dock, and let the table use the full width. */
+  .game-root { padding: 150px 8px 150px 8px; }
+  .game-root .hud-center-top { top: auto; }
+}
