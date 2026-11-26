@@ -48,7 +48,6 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
     let pendingShot: { at: number; angleRad: number; power: number; spinTop: number; spinSide: number; mode: StrokeMode } | null = null;
     let lastGuide: AimPreview | null = null;
     let lastGuideKey = '';
-    let lastGuideAt = 0;
     let cameraMode: CameraMode = 'top';
     const feedback = new ShotFeedbackTracker();
     let contactFeedback: ShotVisual | null = null;
@@ -202,11 +201,9 @@ export function MultiplayerBabylonCanvas({ snapshot, mySessionId, onShoot, onHud
         aimMode: true, pendingShot: Boolean(pendingShot),
       });
       if (canGuide && cueBallForDisplay) {
-        const now = performance.now();
         const key = `${cueBallForDisplay.id}|${controls.aimAngle.toFixed(4)}|${controls.power.toFixed(3)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBallForDisplay.x.toFixed(4)}|${cueBallForDisplay.y.toFixed(4)}`;
-        if (key !== lastGuideKey && now - lastGuideAt >= 70) {
+        if (key !== lastGuideKey) {
           lastGuideKey = key;
-          lastGuideAt = now;
           const simBalls = snap.balls.map((b) => createBall(b.id, { x: b.x, y: b.y }, spec.ballRadius, spec.ballMass));
           lastGuide = simulateAimPreview(cueBallForDisplay.id, simBalls, controls.shotInput(), spec);
         }

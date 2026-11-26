@@ -82,7 +82,6 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
     // not more often than every ~70ms.
     let lastGuide: AimPreview | null = null;
     let lastGuideKey = '';
-    let lastGuideAt = 0;
     let cameraMode: CameraMode = 'top';
 
     // --- input state ---
@@ -244,11 +243,16 @@ export function BabylonCanvas({ engine, onHudUpdate, onRestartRequest, onMasseRo
         aimMode: true, pendingShot: Boolean(pendingShot),
       });
       if (canGuide) {
-        const now = performance.now();
+        // Recompute on every change, not throttled by wall-clock time: a
+        // fixed-interval gate here let the cue's (unthrottled) rendered
+        // orientation visibly outrun the guide ribbon during fast aiming,
+        // so the translucent bar looked detached from the cue tip for up to
+        // one gate interval. The simulation itself is cheap (a few hundred
+        // fixed physics steps against a handful of balls), so there is
+        // nothing to amortise by delaying it.
         const key = `${cueBall.id}|${controls.aimAngle.toFixed(4)}|${controls.power.toFixed(3)}|${controls.spinTop.toFixed(3)}|${controls.spinSide.toFixed(3)}|${controls.stroke}|${cueBall.pos.x.toFixed(4)}|${cueBall.pos.y.toFixed(4)}`;
-        if (key !== lastGuideKey && now - lastGuideAt >= 70) {
+        if (key !== lastGuideKey) {
           lastGuideKey = key;
-          lastGuideAt = now;
           lastGuide = simulateAimPreview(cueBall.id, engine.balls, controls.shotInput(), spec);
         }
       } else {
